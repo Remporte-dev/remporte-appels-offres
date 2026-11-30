@@ -37,6 +37,8 @@ Ne pose aucune question avant d'avoir lu le DCE.
 1. Depuis l'espace de travail de l'entreprise (qui contient `ressources/` et `DCEs/`),
    lance `remporte init "<DCE>"`. Il crée `DCEs/<nom du DCE>/` ; travaille ensuite
    depuis ce dossier. Si aucun espace n'existe, propose la mise en route.
+   Si `remporte pieces` signale des pièces « à transcrire » (PDF scannés),
+   transcris-les d'abord selon `remporte guide transcription`.
 2. Fais écrire l'index du contenu et le tri des lots, selon la procédure de
    lecture du DCE (première partie). Enregistre le tri avec `remporte lots enregistrer`.
 3. Lance `remporte lots rapport --ouvrir`, puis annonce en quelques lignes ce que

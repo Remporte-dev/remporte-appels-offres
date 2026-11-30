@@ -60,10 +60,12 @@ les CV et les chiffres, sans jamais rien inventer. Ce qui est utile :
 - plaquette, présentation de l'entreprise, chiffres d'affaires, effectifs.
 
 Un seul dossier, avec des sous-dossiers si l'utilisateur veut. Word, PDF,
-Excel et texte sont lus ; les PDF scannés ne le sont pas.
+Excel et texte sont lus.
 
 Puis lance `remporte base indexer` (depuis l'espace, sans argument) et
-annonce le nombre de passages indexés.
+annonce le nombre de passages indexés. S'il liste des PDF scannés, transcris-les
+selon `remporte guide transcription` si tu sais lire les images ; sinon, dis à
+l'utilisateur lesquels ne sont pas lus.
 
 ## 4. La fiche entreprise
 

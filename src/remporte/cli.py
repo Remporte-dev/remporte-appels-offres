@@ -904,6 +904,7 @@ GUIDES_ANNEXES = {
     "candidature": "DC1, DC2, DC4",
     "style": "écrire comme l'entreprise parle de son métier",
     "modeles": "puissance de modèle et sous-agents par tâche",
+    "transcription": "lire un PDF scanné à partir des images de ses pages",
 }
 
 
