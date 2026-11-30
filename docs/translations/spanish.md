@@ -67,8 +67,8 @@ usted le pide algo. Después vuelve a abrir su agente para que cargue el plugin.
 2. **Sus documentos.** Le pide que deposite en `ressources/` lo que sirve para responder:
    referencias de contratos (cliente, importe, año, contacto), CV de las personas que
    presenta, certificaciones, cualificaciones y seguros, memorias anteriores (mejor las
-   ganadoras), folleto, volumen de negocio y plantilla. Se leen Word, PDF, Excel y texto; los
-   PDF escaneados no.
+   ganadoras), folleto, volumen de negocio y plantilla. Se leen Word, PDF, Excel y texto; un
+   PDF escaneado lo transcribe su agente si sabe leer imágenes.
 3. **El índice.** Indexa estos documentos para poder buscar en ellos y le dice cuántos
    pasajes ha encontrado.
 4. **La ficha de la empresa.** La rellena a partir de sus documentos: razón social, número
@@ -156,6 +156,10 @@ empresa si se la proporciona.
   todavía. Una memoria que olvida un requisito pierde puntos sin que nadie lo note.
 - **Archivo Excel o Word impuesto**: el agente responde en el propio archivo del comprador,
   sin cambiar su estructura ni sus fórmulas.
+- **PDF escaneados**: la herramienta convierte cada página en imagen. Si su agente sabe leer
+  imágenes, las transcribe, y el documento se lee y se busca después como los demás. Le
+  indica qué documentos proceden de un escaneo, para que compruebe los importes en el
+  original.
 - **Formatos antiguos `.doc` y `.xls`**: se leen como los demás. Cuando hay que rellenarlos,
   la herramienta hace una copia editable en el formato actual en la carpeta de presentación.
 - **Límite de páginas**: detectado en el *DCE* y recordado durante la redacción.
@@ -168,7 +172,6 @@ empresa si se la proporciona.
 
 ## Límites
 
-- Los PDF escaneados, sin texto, no se leen: el inventario los señala.
 - La búsqueda de licitaciones queda fuera del alcance: la herramienta parte del *DCE* que
   usted ya tiene.
 - Claude Code y Codex se comprueban en cada cambio en macOS, Linux y Windows. Los demás

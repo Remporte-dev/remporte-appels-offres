@@ -21,6 +21,8 @@ vaut pour le paquet PyPI `remporte`.
 - Il écrit ses résultats dans l'espace de travail que vous avez choisi : `ressources/` pour
   la fiche entreprise et les documents de l'entreprise, `DCEs/` pour un dossier par
   consultation (analyse, plan, sections du mémoire, pages HTML, matrice de conformité).
+- Pour un PDF scanné, il rend les pages en images dans ce même espace, que votre agent lit
+  pour en écrire le texte.
 - Il construit un index de recherche de ces documents, dans `ressources/.index/` de l'espace
   de travail, ou dans `~/.remporte/base/` hors d'un espace.
 - `remporte convertir` lance LibreOffice, s'il est installé, sur le fichier à convertir,

@@ -76,7 +76,7 @@ la commande le trouve en remontant depuis le répertoire courant.
 | Commande | Rôle | Options |
 |---|---|---|
 | `remporte espace [CHEMIN]` | Créer l'espace de travail : `ressources/` et `DCEs/` | `--json` |
-| `remporte base indexer [DOSSIER]` | Convertir et indexer les documents de l'entreprise (par défaut `ressources/`) | `--json` |
+| `remporte base indexer [DOSSIER]` | Convertir et indexer les documents de l'entreprise (par défaut `ressources/`) ; liste les PDF scannés à transcrire | `--json` |
 | `remporte base chercher "<termes>"` | Chercher dans les documents de l'entreprise | `--limite N`, `--json` |
 | `remporte fiche` | Lire la fiche entreprise que consultent tous les agents | `--creer` (depuis le gabarit, si elle n'existe pas), `--json` |
 
@@ -115,6 +115,13 @@ la commande le trouve en remontant depuis le répertoire courant.
 | `remporte candidature preparer` | Créer `candidature/valeurs.json`, une entrée par formulaire ; jamais remplacé s'il existe | `--dossier`, `--json` |
 | `remporte candidature remplir` | Écrire DC1, DC2 et, s'il y a sous-traitance, DC4 dans le dossier de remise | `--lot ID`, `--remplacer`, `--dossier`, `--json` |
 
+### PDF scannés
+
+| Commande | Rôle | Options |
+|---|---|---|
+| `remporte transcription preparer <FRAGMENT>` | Rendre les pages d'un PDF en images PNG, que l'agent lit pour écrire la transcription ; au plus 50 par appel | `--pages "1-5,8"`, `--base` (document de l'entreprise), `--dossier`, `--json` |
+| `remporte transcription enregistrer <FRAGMENT> <FICHIER.md>` | Enregistrer la transcription comme texte de la pièce : elle se lit, se cherche et figure dans l'inventaire ; refusé sur une pièce qui a déjà un vrai texte | `--base`, `--dossier`, `--json` |
+
 ### Mise en page
 
 | Commande | Rôle | Options |
@@ -146,6 +153,7 @@ besoin, plutôt que de tout charger au départ.
 | `soutenance` | Support préparé sur les fichiers de l'entreprise |
 | `style` | Écrire comme l'entreprise parle de son métier |
 | `modeles` | Puissance de modèle utile à chaque tâche, et quand confier une tâche à un modèle léger |
+| `transcription` | Lire un PDF scanné à partir des images de ses pages |
 
 ## Économiser son abonnement
 

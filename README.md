@@ -71,7 +71,7 @@ lui demandez quelque chose. Vous rouvrez ensuite votre agent pour qu'il le charg
    références de marchés (client, montant, année, contact), CV des personnes que vous mettez
    en avant, certifications, qualifications et assurances, anciens mémoires (gagnés de
    préférence), plaquette, chiffres d'affaires et effectifs. Word, PDF, Excel et texte sont
-   lus ; les PDF scannés ne le sont pas.
+   lus ; un PDF scanné, votre agent le transcrit s'il sait lire les images.
 3. **L'index.** Il indexe ces documents pour pouvoir y chercher, et vous dit combien de
    passages il a trouvés.
 4. **La fiche entreprise.** Il la remplit à partir de vos documents : raison sociale, SIRET,
@@ -160,6 +160,9 @@ votre entreprise si vous lui en donnez un.
   mémoire qui oublie une exigence perd des points sans que personne ne le remarque.
 - **Fichier Excel ou Word imposé** : l'agent répond dans le fichier de l'acheteur, sans
   changer sa structure ni ses formules.
+- **PDF scannés** : l'outil rend chaque page en image. Si votre agent sait lire les images,
+  il les transcrit, et la pièce se lit et se cherche ensuite comme les autres. Il vous dit
+  quelles pièces viennent d'un scan, pour que vous vérifiiez les montants sur l'original.
 - **Anciens formats `.doc` et `.xls`** : lus comme les autres. Quand il faut les remplir,
   l'outil en fait une copie modifiable au format récent dans le dossier de remise.
 - **Limite de pages** : repérée dans le DCE et rappelée à la rédaction.
@@ -171,7 +174,6 @@ votre entreprise si vous lui en donnez un.
 
 ## Limites
 
-- Les PDF scannés, sans texte, ne sont pas lus : l'inventaire les signale.
 - La recherche d'appels d'offres n'est pas couverte : l'outil part du DCE que vous avez déjà.
 - Claude Code et Codex sont vérifiés à chaque modification sur macOS, Linux et Windows. Les
   autres agents reçoivent la même méthode mais n'ont pas tous été essayés en session réelle.

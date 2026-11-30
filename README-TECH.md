@@ -59,6 +59,7 @@ CLAUDE.md              renvoi vers AGENTS.md pour Claude Code
 | `formats.py` | Contraintes de forme trouvées dans le DCE |
 | `livraison.py` | Dossier de remise du marché ou d'un lot |
 | `conversion.py` | Copie modifiable d'une pièce `.doc` ou `.xls` |
+| `transcription.py` | Pages des PDF scannés rendues en PNG, transcription enregistrée comme texte |
 | `candidature.py` | Préparation et remplissage des DC1, DC2, DC4 |
 | `export.py` | `dossier.html`, documents de travail, matrice de conformité |
 | `charte.py` | Mise en page HTML d'un markdown |
@@ -74,7 +75,8 @@ CLAUDE.md              renvoi vers AGENTS.md pour Claude Code
   AGENTS.md, CLAUDE.md, GEMINI.md   consignes de l'agent pour l'espace
   .remporte-espace                  repère de l'espace
   ressources/                       documents de l'entreprise, fiche-entreprise.md
-    .index/                         index de recherche de la base entreprise
+    .index/                         index de recherche de la base entreprise, images et
+                                    transcriptions des documents scannés
   DCEs/<appel d'offres>/            un dossier de réponse par consultation
 ```
 
@@ -96,7 +98,8 @@ d'environnement `REMPORTE_BASE` désigne un autre emplacement.
   candidature/         valeurs.json des DC1, DC2, DC4
   reponse/             pièces à remettre ; un sous-dossier par lot si le marché est alloti
   export/              documents de travail
-  .remporte/           etat.json, texte/ (pièces converties), index.sqlite
+  .remporte/           etat.json, texte/ (pièces converties), index.sqlite,
+                       pages/ (images des PDF scannés), transcriptions/
 ```
 
 Une étape écrite dans un gabarit markdown est faite quand il ne reste plus aucun marqueur
@@ -122,8 +125,13 @@ remplace jamais `valeurs.json`, `candidature remplir` exige `--remplacer`.
 | PowerPoint `.pptx`, CSV, texte, markdown | bibliothèque standard |
 
 - **Archives.** Un zip est décompressé, y compris les zips imbriqués, jusqu'à cinq niveaux.
-- **Pièces scannées.** Un PDF qui rend moins de 50 caractères par page est signalé comme
-  illisible dans l'inventaire ; l'outil ne fait pas de reconnaissance de caractères.
+- **Pièces scannées.** Un PDF qui rend moins de 50 caractères par page est signalé « à
+  transcrire ». L'outil ne fait pas de reconnaissance de caractères : `remporte transcription
+  preparer` rend les pages en PNG (150 dpi, plus grand côté borné à 2 000 pixels, 50 images
+  par appel, écrites avec la bibliothèque standard), l'agent les lit s'il est multimodal et
+  écrit le markdown, `remporte transcription enregistrer` en fait le texte de la pièce. Une
+  transcription est conservée à part et reprise à chaque réinitialisation et réindexation ;
+  elle ne remplace jamais un texte extrait du fichier.
 - **Pièces longues.** Au-delà de 30 000 caractères, `remporte lire` rend d'abord le sommaire
   de la pièce, puis la page demandée.
 - **Classement.** Chaque pièce reçoit un type (RC, CCAP, CCTP, CRT, AE, BPU, DPGF…) d'après

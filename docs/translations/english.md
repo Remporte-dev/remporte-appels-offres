@@ -66,8 +66,8 @@ it something. You then reopen your agent so that it loads the plugin.
 2. **Your documents.** It asks you to put in `ressources/` what you use to answer tenders:
    references of past contracts (client, amount, year, contact), CVs of the people you put
    forward, certifications, qualifications and insurance, past proposals (winning ones
-   preferably), brochure, turnover and headcount. Word, PDF, Excel and text are read; scanned
-   PDFs are not.
+   preferably), brochure, turnover and headcount. Word, PDF, Excel and text are read; a
+   scanned PDF is transcribed by your agent if it can read images.
 3. **The index.** It indexes these documents so it can search them, and tells you how many
    passages it found.
 4. **The company profile.** It fills it in from your documents: company name, SIRET number,
@@ -153,6 +153,9 @@ give it one.
   that misses a requirement loses points without anyone noticing.
 - **Imposed Excel or Word file**: the agent answers in the buyer's own file, without changing
   its structure or formulas.
+- **Scanned PDFs**: the tool renders each page as an image. If your agent can read images,
+  it transcribes them, and the document can then be read and searched like the others. It
+  tells you which documents come from a scan, so you can check the amounts on the original.
 - **Old `.doc` and `.xls` formats**: read like the others. When they must be filled in, the
   tool makes an editable copy in the current format in the submission folder.
 - **Page limit**: detected in the *DCE* and recalled during drafting.
@@ -164,7 +167,6 @@ give it one.
 
 ## Limits
 
-- Scanned PDFs with no text are not read: the document list flags them.
 - Finding tenders is out of scope: the tool starts from the *DCE* you already have.
 - Claude Code and Codex are checked on every change on macOS, Linux and Windows. The other
   agents receive the same method but have not all been tried in a real session.
