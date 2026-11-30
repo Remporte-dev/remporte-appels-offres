@@ -3,9 +3,11 @@
 `remporte init` a déjà rangé et converti les pièces, et écrit `01-pieces.md`.
 
 1. Lis `01-pieces.md`.
-2. Si une pièce est « illisible » ou « vide » (PDF scanné), dis-le à
-   l'utilisateur tout de suite : il faudra la lire à l'œil ou obtenir une
-   version texte. Si c'est le RC ou le CCTP, c'est bloquant pour l'analyse.
+2. Une pièce « à transcrire » est un PDF scanné : transcris-la avant d'aller
+   plus loin (`remporte guide transcription`). Si une pièce est « illisible »,
+   ou si tu ne sais pas lire les images, dis-le à l'utilisateur tout de suite :
+   il faudra une version texte. Si c'est le RC ou le CCTP, c'est bloquant pour
+   l'analyse.
 3. Si le RC manque, demande-le avant d'aller plus loin : sans lui, on ne
    connaît ni les critères ni les pièces à remettre.
 4. Les anciens formats Word et Excel (`.doc`, `.xls`) sont lus comme les

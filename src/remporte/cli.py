@@ -16,7 +16,7 @@ from pathlib import Path
 from remporte import __version__
 from remporte import (
     cadre, candidature, charte, conversion, espace, export, formats, inventaire, lecture,
-    livraison, lots, recherche, travail,
+    livraison, lots, recherche, transcription, travail,
 )
 from remporte.chemins import diagnostic_chemin_trop_long
 
@@ -34,7 +34,7 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     try:
         return args.func(args)
-    except espace.Erreur as erreur:
+    except (espace.Erreur, transcription.Erreur) as erreur:
         return _signaler_erreur(args, str(erreur))
     except Exception as erreur:  # noqa: BLE001 — jamais de trace Python brute
         diagnostic = diagnostic_chemin_trop_long(erreur)
@@ -182,6 +182,23 @@ def _construire_parser() -> argparse.ArgumentParser:
                    help="rendre tout le texte même d'une pièce longue")
     p.set_defaults(func=_cmd_lire)
 
+    avec_base = argparse.ArgumentParser(add_help=False)
+    avec_base.add_argument("--base", action="store_true",
+                           help="chercher dans les documents de l'entreprise")
+    p_trans = sous.add_parser("transcription", help=GUIDES_ANNEXES["transcription"],
+                              description=GUIDES_ANNEXES["transcription"])
+    sous_trans = p_trans.add_subparsers(dest="sous_commande", metavar="action", required=True)
+    pt = sous_trans.add_parser("preparer", parents=[communes, avec_dossier, avec_base],
+                               help="rendre les pages d'un PDF en images")
+    pt.add_argument("fragment", metavar="FRAGMENT")
+    pt.add_argument("--pages", metavar="LISTE", help="pages à rendre, par exemple 1-5,8")
+    pt.set_defaults(func=_cmd_transcription)
+    pt = sous_trans.add_parser("enregistrer", parents=[communes, avec_dossier, avec_base],
+                               help="enregistrer la transcription comme texte de la pièce")
+    pt.add_argument("fragment", metavar="FRAGMENT")
+    pt.add_argument("fichier", metavar="FICHIER", type=Path)
+    pt.set_defaults(func=_cmd_transcription)
+
     p = sous.add_parser("chercher", parents=[communes, avec_dossier],
                         help="retrouver un passage dans tout le DCE")
     p.add_argument("requete", metavar="TERMES")
@@ -293,7 +310,8 @@ def _sortie_json(objet) -> None:
 
 
 def _signaler_erreur(args, message: str, code: int = 1) -> int:
-    commandes_json = {"init", "etat", "lots", "livraison", "convertir", "candidature", "exporter"}
+    commandes_json = {"init", "etat", "lots", "livraison", "convertir", "candidature",
+                      "exporter", "transcription"}
     if getattr(args, "json", False) and args.commande in commandes_json:
         _sortie_json({"ok": False, "erreur": message})
     else:
@@ -492,9 +510,13 @@ def _cmd_pieces(args) -> int:
     except espace.Erreur:
         tri = None
     libelles = lots.colonne_lot(tri)
+    scans = {p["chemin"] for p in pieces
+             if transcription.a_transcrire(Path(p["chemin"]), p["statut"], p["pages"])}
     if args.json:
         _sortie_json({"pieces": [
-            {**p, "lot": libelles.get(f"dce/{p['chemin']}")} for p in pieces
+            {**p, "lot": libelles.get(f"dce/{p['chemin']}"),
+             **({"a_transcrire": True} if p["chemin"] in scans else {})}
+            for p in pieces
         ]})
         return 0
     lignes = [
@@ -508,7 +530,8 @@ def _cmd_pieces(args) -> int:
     ))
     for p in pieces:
         if p["statut"] != "ok":
-            print(f"  ! dce/{p['chemin']} : {p['statut']} — {p['motif']}")
+            renvoi = transcription.RENVOI if p["chemin"] in scans else ""
+            print(f"  ! dce/{p['chemin']} : {p['statut']} — {p['motif']}{renvoi}")
     return 0
 
 
@@ -520,6 +543,25 @@ def _page_du_texte(texte: str, numero: int) -> str | None:
         if int(parties[i]) == numero:
             return parties[i + 1].strip() or None
     return None
+
+
+def _chercher_piece(pieces: list[dict], demande: str) -> tuple[dict | None, str]:
+    fragment = demande.lower()
+    # `remporte lire rc` doit trouver « Reglement de la consultation.pdf » :
+    # un type de pièce connu se cherche d'abord dans l'inventaire.
+    candidats = [p for p in pieces if p.get("type", "").lower() == fragment]
+    if not candidats:
+        candidats = [p for p in pieces if fragment in p["chemin"].lower()]
+    if len(candidats) == 1:
+        return candidats[0], ""
+    if not candidats:
+        lignes = [f"Aucune pièce dont le chemin contient « {demande} ».", "Pièces du dossier :"]
+        lignes += [f"  dce/{p['chemin']}" for p in pieces]
+    else:
+        lignes = [f"{len(candidats)} pièces contiennent « {demande} » :"]
+        lignes += [f"  dce/{p['chemin']}" for p in candidats]
+        lignes.append("Précisez le fragment.")
+    return None, "\n".join(lignes)
 
 
 def _cmd_lire(args) -> int:
@@ -534,25 +576,10 @@ def _cmd_lire(args) -> int:
             file=sys.stderr,
         )
         return 1
-    fragment = args.fragment.lower()
-    # `remporte lire rc` doit trouver « Reglement de la consultation.pdf » :
-    # un type de pièce connu se cherche d'abord dans l'inventaire.
-    candidats = [p for p in donnees["pieces"] if p.get("type", "").lower() == fragment]
-    if not candidats:
-        candidats = [p for p in donnees["pieces"] if fragment in p["chemin"].lower()]
-    if not candidats:
-        print(f"Aucune pièce dont le chemin contient « {args.fragment} ».")
-        print("Pièces du dossier :")
-        for p in donnees["pieces"]:
-            print(f"  dce/{p['chemin']}")
+    piece, erreur = _chercher_piece(donnees["pieces"], args.fragment)
+    if piece is None:
+        print(erreur)
         return 1
-    if len(candidats) > 1:
-        print(f"{len(candidats)} pièces contiennent « {args.fragment} » :")
-        for p in candidats:
-            print(f"  dce/{p['chemin']}")
-        print("Précisez le fragment.")
-        return 1
-    piece = candidats[0]
     if piece["statut"] != "ok":
         print(f"dce/{piece['chemin']} : {piece['statut']} — "
               f"{piece['motif'] or 'texte indisponible'}")
@@ -845,6 +872,60 @@ def _afficher_champs(titre: str, par_formulaire: dict) -> None:
         print(f"  {formulaire} : {', '.join(variables)}")
 
 
+def _cmd_transcription(args) -> int:
+    preparer = args.sous_commande == "preparer"
+    if args.base:
+        racine = travail.trouver_espace()
+        if racine is None:
+            return _signaler_erreur(args, "Lancez la commande dans l'espace de travail.")
+        source = racine / travail.RESSOURCES
+        base = recherche.chemin_base()
+        pdfs = [p.relative_to(source) for p in recherche.fichiers_base(source, base)
+                if p.suffix.lower() == ".pdf"]
+        fragment = args.fragment.lower()
+        candidats = [p for p in pdfs if fragment in p.as_posix().lower()]
+        if len(candidats) != 1:
+            chemins = "\n".join(p.as_posix() for p in candidats or pdfs)
+            message = (f"Plusieurs PDF correspondent à « {args.fragment} ». Précisez le fragment."
+                       if candidats else f"Aucun PDF ne correspond à « {args.fragment} ».")
+            return _signaler_erreur(args, f"{message}\n{chemins}".rstrip())
+        relatif = candidats[0]
+        identite = {"document": relatif.as_posix()}
+        resultat = (transcription.preparer(source / relatif, base, relatif, args.pages)
+                    if preparer else transcription.enregistrer_base(source, base, relatif, args.fichier))
+    else:
+        dossier, code = _dossier_ou_code(args)
+        if dossier is None:
+            return code
+        donnees = _etat_json(dossier)
+        if donnees is None:
+            return _signaler_erreur(args, "Inventaire absent. Relancez `remporte init`.")
+        piece, erreur = _chercher_piece(donnees["pieces"], args.fragment)
+        if piece is None:
+            return _signaler_erreur(args, erreur)
+        relatif = Path(piece["chemin"])
+        if relatif.anchor or ".." in relatif.parts:
+            return _signaler_erreur(args, f"Pièce hors du DCE : {piece['chemin']}.")
+        if relatif.suffix.lower() != ".pdf":
+            return _signaler_erreur(args, f"La pièce dce/{piece['chemin']} doit être un PDF.")
+        identite = {"piece": f"dce/{piece['chemin']}"}
+        resultat = (transcription.preparer(dossier / "dce" / relatif, dossier / ".remporte",
+                                           relatif, args.pages)
+                    if preparer else transcription.enregistrer(dossier, donnees, piece, args.fichier))
+    if args.json:
+        _sortie_json({"ok": True, **identite, **resultat})
+    elif preparer:
+        for image in resultat["images"]:
+            print(f"Page {image['page']} : {image['chemin']}")
+        if resultat["pages_restantes"]:
+            print(f"Pages restantes à rendre avec --pages {resultat['pages_restantes']}")
+        print(f"Écrivez la transcription dans {resultat['transcription']}, puis lancez "
+              "`remporte transcription enregistrer`.")
+    else:
+        print(f"Transcription enregistrée pour {identite.get('piece') or identite['document']}.")
+    return 0
+
+
 def _cmd_base_indexer(args) -> int:
     racine = travail.trouver_espace()
     if args.source:
@@ -861,12 +942,17 @@ def _cmd_base_indexer(args) -> int:
               file=sys.stderr)
         return 1
     base = recherche.chemin_base()
-    nombre = recherche.indexer_base(source, base)
+    scans: list[str] = []
+    nombre = recherche.indexer_base(source, base, a_transcrire=scans)
     if args.json:
-        _sortie_json({"base": str(base), "passages": nombre})
+        _sortie_json({"base": str(base), "passages": nombre, "a_transcrire": scans})
         return 0
     print(f"Base : {base}")
     print(f"Passages indexés : {_nombre(nombre)}")
+    if scans:
+        print("PDF scannés non lus (remporte guide transcription) :")
+        for chemin in scans:
+            print(f"  {chemin}")
     return 0
 
 
@@ -904,7 +990,7 @@ GUIDES_ANNEXES = {
     "candidature": "DC1, DC2, DC4",
     "style": "écrire comme l'entreprise parle de son métier",
     "modeles": "puissance de modèle et sous-agents par tâche",
-    "cle-api": "ce que donne une clé API Remporte et comment la créer",
+    "transcription": "lire un PDF scanné à partir des images de ses pages",
 }
 
 

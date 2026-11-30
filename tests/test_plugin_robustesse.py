@@ -181,7 +181,9 @@ EMPREINTES_INTERDITES = {
     "313ce7d71787960e3bb5f8258c173ae466b4e08e1e7d24b9c7a5ba81c9a02d96",
     "038439e692b8af4000ab141a3082cbb9a016ec4f32c13b0e756c563fbec661e7",
 }
-CHEMINS_SURVEILLES = ("src", "docs", "plugin", "tests", "scripts", "README.md", "PRIVACY.md")
+CHEMINS_SURVEILLES = ("src", "docs", "plugin", "tests", "scripts", "README.md", "PRIVACY.md",
+                      "TOOLS.md", "README-TECH.md", "CONTRIBUTING.md", "AGENTS.md", "CLAUDE.md",
+                      "REMPORTE.md")
 
 
 def _empreinte(mot):
