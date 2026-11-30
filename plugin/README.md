@@ -1,59 +1,39 @@
 # Remporte : répondre aux appels d'offres publics avec un agent IA
 
-Plugin gratuit et open source pour répondre à un marché public français : lecture du DCE,
-analyse, décision go/no-go, plan du mémoire technique, rédaction, contrôle de conformité,
-relecture, bordereaux de prix, formulaires DC1/DC2/DC4, documents de travail en HTML et
-matrice de conformité Excel.
+Plugin gratuit et open source pour préparer la réponse à un marché public français : lecture
+du DCE, choix des lots, analyse, go/no-go, chiffrage, mémoire technique, relectures, contrôle
+de cohérence, formulaires DC1, DC2 et DC4.
 
-Les instructions servent à Claude Code, Cowork, Codex et ChatGPT Work lorsque l'environnement
-donne accès aux commandes et aux fichiers concernés. Il faut pouvoir lancer des commandes et
-lire/écrire les fichiers. Dans un environnement cloud, les fichiers sont ceux accessibles dans
-cet environnement et ne sont pas forcément présents sur votre ordinateur.
+Il sert à Claude Code, Cowork, Codex et ChatGPT Work, dans un environnement où l'agent peut
+lancer des commandes et lire et écrire les fichiers.
 
 ## Exemples
 
-- « Prépare Remporte pour mon entreprise » : prépare l'espace de travail et la fiche entreprise.
-- « Analyse ce DCE : ~/Téléchargements/DCE-voirie.zip » : lit les pièces, présente les lots et la
-  date de remise, puis analyse les lots que vous retenez, avec les questions à poser à l'acheteur.
-- « Je prends le lot 3 » ou « reprends le dossier voirie » : poursuit la réponse là où elle en est.
-- « Vérifie que chaque exigence du cadre de réponse est traitée dans le mémoire » : liste les
-  exigences numérotées qui ne sont pas encore couvertes.
-- « Remplis le DC1 et le DC2 pour ce marché » : remplit les formulaires officiels à partir de la
-  fiche entreprise.
+- « Aide-moi à répondre à cet appel d'offres : ~/Téléchargements/DCE-voirie.zip » : lit les
+  pièces, présente les lots et la date de remise, puis analyse les lots que vous retenez.
+- « Prépare Remporte pour mon entreprise » : prépare l'espace de travail et la fiche
+  entreprise.
+- « Je prends le lot 3 » ou « Reprends le dossier voirie » : poursuit la réponse là où elle
+  en est.
+- « Vérifie que chaque exigence du cadre de réponse est traitée dans le mémoire ».
+- « Remplis le DC1 et le DC2 pour ce marché ».
 
-## Dépendance et fichiers
+## Contenu et dépendance
 
-`remporte` est un outil en ligne de commande externe au plugin. Vérifiez sa présence avec
-`remporte --version`. S'il manque, la mise en route propose de l'installer
-après accord. Installer le plugin n'installe pas le CLI.
+Douze compétences, dont la porte d'entrée `repondre-ao` et la mise en route `init`, quatre
+sous-agents Claude Code et les procédures partagées dans `references/`, dont la
+[lecture du DCE](references/lecture-dce.md). Ni hook
+ni serveur MCP. Le détail : [TOOLS.md](https://github.com/Remporte-dev/remporte-appels-offres/blob/main/TOOLS.md).
 
-Les DCE et les documents sont lus depuis les fichiers accessibles à l'environnement choisi.
-En local, ils peuvent se trouver sur votre poste. En cloud, ils se trouvent dans l'environnement
-cloud et ne sont pas forcément présents sur votre poste. Le raisonnement passe par le fournisseur
-de l'agent et suit ses conditions de traitement. Sans clé API Remporte, le plugin et le CLI ne font aucun
-appel réseau ; avec une clé, ils récupèrent seulement les données de votre entreprise déposées
-dans l'application Remporte : [données et confidentialité](https://github.com/Remporte-dev/remporte-appels-offres/blob/main/PRIVACY.md).
+Le plugin s'appuie sur l'outil `remporte`, qu'il n'installe pas. La mise en route vérifie
+sa présence avec `remporte --version` et propose `uv tool install --upgrade remporte` après
+votre accord.
 
-## Contenu
-
-Le plugin fournit douze skills : `init`, `repondre-ao` (la porte d'entrée : nouveau DCE ou
-reprise d'un dossier), `lecture-dce`, `redaction-section`, `relecture-ao`,
-`memoire-technique`, `cadre-reponse`, `fichier-impose`, `chiffrage`, `visuels`, `soutenance` et
-`candidature`. Il fournit aussi quatre sous-agents Claude : `lecteur-dce`,
-`redacteur-section`, `relecteur` (mémoire ou étape) et `controleur-coherence` (montants,
-délais, moyens et engagements recoupés entre toutes les pièces). Les procédures métier partagées se trouvent dans
-[references/](references/lecture-dce.md). Le plugin ne contient ni hook ni serveur MCP.
-
-## Clé API Remporte
-
-Le plugin fonctionne avec le CLI, sans compte Remporte. Une clé API Remporte donne en plus à
-votre agent accès aux données que votre entreprise a déposées dans l'application Remporte :
-base de connaissances, fiche entreprise, charte. Créer votre clé :
-https://remporte.fr/outils/agent-ia/#cle-api
+L'outil ne fait aucun appel réseau. Les documents que lit votre agent sont traités par son
+fournisseur de modèle, selon ses conditions :
+[données et confidentialité](https://github.com/Remporte-dev/remporte-appels-offres/blob/main/PRIVACY.md).
 
 ## En savoir plus
 
-- Documentation complète et code source : https://github.com/Remporte-dev/remporte-appels-offres
-- Licence : MIT
-
-Édité par Remporte (Flowt).
+- Documentation et code source : https://github.com/Remporte-dev/remporte-appels-offres
+- Licence : MIT. Édité par Remporte (Flowt).

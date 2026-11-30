@@ -904,7 +904,6 @@ GUIDES_ANNEXES = {
     "candidature": "DC1, DC2, DC4",
     "style": "écrire comme l'entreprise parle de son métier",
     "modeles": "puissance de modèle et sous-agents par tâche",
-    "cle-api": "ce que donne une clé API Remporte et comment la créer",
 }
 
 
