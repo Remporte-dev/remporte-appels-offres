@@ -1,15 +1,26 @@
 # Les outils intégrés
 
+<p align="center">
+  <a href="README.md">Accueil</a> ·
+  <strong>Outils</strong> ·
+  <a href="README-TECH.md">Fonctionnement technique</a> ·
+  <a href="docs/integrations.md">Installation</a> ·
+  <a href="PRIVACY.md">Confidentialité</a> ·
+  <a href="CONTRIBUTING.md">Contribuer</a>
+</p>
+
+[Compétences](#1-les-compétences) · [Sous-agents](#2-les-sous-agents) · [Commandes du CLI](#3-les-commandes-du-cli) · [Guides de méthode](#4-les-guides-de-méthode) · [Économiser son abonnement](#économiser-son-abonnement)
+
 Ce que votre agent a sous la main quand il prépare une réponse avec Remporte. Vous n'avez
 rien à retenir ici : l'agent choisit l'outil. Ce document sert à savoir ce qu'il sait faire,
 et à vérifier ce qu'il a fait.
 
 Quatre familles d'outils :
 
-1. les **compétences**, qui donnent la méthode à l'agent ;
-2. les **sous-agents**, à qui l'agent confie une tâche précise (Claude Code seulement) ;
-3. les **commandes du CLI** `remporte`, qui font sans modèle tout ce qui peut l'être ;
-4. les **guides de méthode**, que l'agent lit au moment de chaque étape.
+1. les [**compétences**](#1-les-compétences), qui donnent la méthode à l'agent ;
+2. les [**sous-agents**](#2-les-sous-agents), à qui l'agent confie une tâche précise (Claude Code seulement) ;
+3. les [**commandes du CLI**](#3-les-commandes-du-cli) `remporte`, qui font sans modèle tout ce qui peut l'être ;
+4. les [**guides de méthode**](#4-les-guides-de-méthode), que l'agent lit au moment de chaque étape.
 
 Le fonctionnement interne de ces outils est décrit dans [README-TECH.md](README-TECH.md).
 

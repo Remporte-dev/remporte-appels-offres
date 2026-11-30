@@ -1,5 +1,16 @@
 # Remporte CLI : fonctionnement technique
 
+<p align="center">
+  <a href="README.md">Accueil</a> ·
+  <a href="TOOLS.md">Outils</a> ·
+  <strong>Fonctionnement technique</strong> ·
+  <a href="docs/integrations.md">Installation</a> ·
+  <a href="PRIVACY.md">Confidentialité</a> ·
+  <a href="CONTRIBUTING.md">Contribuer</a>
+</p>
+
+[Fichiers écrits](#les-fichiers-écrits) · [Sécurité](#sécurité) · [Sorties et codes retour](#sorties-et-codes-retour) · [Dépendances](#dépendances-embarquées) · [Plugin et archives](#plugin-et-archives)
+
 Ce document décrit comment l'outil est construit : partage du travail entre le CLI et
 l'agent, fichiers écrits, lecture des pièces, sécurité, dépendances embarquées, tests et
 publication. Le parcours vu par l'utilisateur est dans le [README](README.md), la liste des
@@ -46,6 +57,9 @@ AGENTS.md              règles de documentation, lues par les agents qui modifie
 CLAUDE.md              renvoi vers AGENTS.md pour Claude Code
 ```
 
+<details>
+<summary>Modules du CLI</summary>
+
 | Module | Rôle |
 |---|---|
 | `cli.py` | Interface en ligne de commande, sorties texte et JSON, codes retour |
@@ -66,9 +80,13 @@ CLAUDE.md              renvoi vers AGENTS.md pour Claude Code
 | `ecritures.py` | Écriture des fichiers avec sauvegarde des originaux |
 | `chemins.py` | Diagnostics propres aux systèmes de fichiers (chemins trop longs sous Windows) |
 
+</details>
+
 ## Les fichiers écrits
 
-**L'espace de travail** (`remporte espace`) :
+### L'espace de travail
+
+`remporte espace`
 
 ```
 <espace>/
@@ -84,7 +102,9 @@ Les commandes repèrent l'espace en remontant depuis le répertoire courant. Hor
 espace, la base entreprise est indexée dans `~/.remporte/base/` ; la variable
 d'environnement `REMPORTE_BASE` désigne un autre emplacement.
 
-**Le dossier de réponse** (`remporte init`) :
+### Le dossier de réponse
+
+`remporte init`
 
 ```
 <dossier>/
@@ -172,9 +192,14 @@ Signaler une faille : contact@remporte.fr, pas dans une issue publique.
 - Sortie texte lisible par défaut ; `--json` pour un objet JSON unique sur la sortie
   standard. Une erreur sort aussi en JSON, `{"ok": false, "erreur": "…"}`, avec un
   code retour non nul.
-- Codes retour : `0` succès, `1` erreur d'usage, `2` dossier de réponse introuvable.
 - La console est forcée en UTF-8, y compris sous Windows, et les noms de fichiers d'un zip
   sans marque UTF-8 sont relus en UTF-8, avec repli sur le CP437.
+
+| Code retour | Signification |
+|---|---|
+| `0` | Succès |
+| `1` | Erreur d'usage |
+| `2` | Dossier de réponse introuvable |
 
 ## Dépendances embarquées
 
@@ -212,20 +237,7 @@ Le plugin (`plugin/`) sert tel quel à Claude Code et à Codex, chacun avec son 
 ne contient pas le CLI : il vérifie sa présence avec `remporte --version` et propose son
 installation après accord de l'utilisateur.
 
-Les archives des autres agents sont générées depuis la même source :
-
-```bash
-uv run python scripts/package_plugin.py --platform claude --output dist/remporte-claude.zip
-uv run python scripts/package_plugin.py --platform openai --output dist/remporte-openai.zip
-uv run python scripts/package_skills.py --platform gemini --output dist/remporte-gemini.zip
-uv run python scripts/package_skills.py --platform hermes --output dist/remporte-hermes.zip
-uv run python scripts/package_skills.py --platform openclaw --output dist/remporte-openclaw.zip
-uv run python scripts/package_skills.py --platform pi --output dist/remporte-pi.zip
-uv run python scripts/package_skills.py --platform portable --output dist/remporte-portable.zip
-uv build --wheel --out-dir dist/cli
-uv run python scripts/package_cloud.py --platform muse --wheel dist/cli/remporte-<version>-py3-none-any.whl --output dist/remporte-muse.zip
-uv run python scripts/package_cloud.py --platform chatgpt-work --wheel dist/cli/remporte-<version>-py3-none-any.whl --output dist/remporte-chatgpt-work.zip
-```
+Les archives des autres agents sont générées depuis la même source.
 
 - L'archive Claude contient les douze compétences et les quatre sous-agents ; l'archive
   OpenAI, les compétences sans les sous-agents.
@@ -237,6 +249,31 @@ uv run python scripts/package_cloud.py --platform chatgpt-work --wheel dist/cli/
 - Les scripts refusent d'écraser une archive existante et n'installent rien.
   `scripts/install_skills.py` n'écrit dans le dossier de compétences d'un agent qu'avec
   `--apply`, et refuse d'écraser une compétence déjà présente.
+
+### Archives Claude et OpenAI
+
+```bash
+uv run python scripts/package_plugin.py --platform claude --output dist/remporte-claude.zip
+uv run python scripts/package_plugin.py --platform openai --output dist/remporte-openai.zip
+```
+
+### Archives autonomes
+
+```bash
+uv run python scripts/package_skills.py --platform gemini --output dist/remporte-gemini.zip
+uv run python scripts/package_skills.py --platform hermes --output dist/remporte-hermes.zip
+uv run python scripts/package_skills.py --platform openclaw --output dist/remporte-openclaw.zip
+uv run python scripts/package_skills.py --platform pi --output dist/remporte-pi.zip
+uv run python scripts/package_skills.py --platform portable --output dist/remporte-portable.zip
+```
+
+### Paquets cloud
+
+```bash
+uv build --wheel --out-dir dist/cli
+uv run python scripts/package_cloud.py --platform muse --wheel dist/cli/remporte-<version>-py3-none-any.whl --output dist/remporte-muse.zip
+uv run python scripts/package_cloud.py --platform chatgpt-work --wheel dist/cli/remporte-<version>-py3-none-any.whl --output dist/remporte-chatgpt-work.zip
+```
 
 ## Tests et intégration continue
 

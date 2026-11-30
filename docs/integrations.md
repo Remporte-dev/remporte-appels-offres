@@ -1,23 +1,37 @@
 # Installer Remporte dans son agent
 
+<p align="center">
+  <a href="../README.md">Accueil</a> ·
+  <a href="../TOOLS.md">Outils</a> ·
+  <a href="../README-TECH.md">Fonctionnement technique</a> ·
+  <strong>Installation</strong> ·
+  <a href="../PRIVACY.md">Confidentialité</a> ·
+  <a href="../CONTRIBUTING.md">Contribuer</a>
+</p>
+
+[Installation par votre agent](#installation-par-votre-agent) · [Préparer le poste](#1-préparer-le-poste) · [Claude Code](#2-claude-code) · [Codex](#3-codex) · [Autres agents](#4-les-autres-agents) · [Exemples de demandes](#exemples-de-demandes) · [Mettre à jour](#5-mettre-à-jour) · [Sources des formats](#sources-des-formats)
+
 Toutes les plateformes reçoivent la même méthode. Ce qui change d'un agent à l'autre : le
 format d'installation, la façon d'appeler une compétence par son nom, et l'accès aux
 fichiers.
 
 Sur toutes les plateformes, vous ne tapez aucune commande Remporte : vous donnez le chemin du
-DCE à l'agent et vous lui demandez « Aide-moi à répondre à cet appel d'offres ». La
-compétence `repondre-ao` prend le relais. La liste des compétences et des commandes est dans
+DCE à l'agent et vous lui demandez :
+
+> Aide-moi à répondre à cet appel d'offres.
+
+La compétence `repondre-ao` prend le relais. La liste des compétences et des commandes est dans
 [TOOLS.md](../TOOLS.md).
 
 | Agent | Ce qui est livré | Vérifié |
 |---|---|---|
-| Claude Code (et Cowork) | plugin : douze compétences, quatre sous-agents | à chaque modification, sur macOS, Linux et Windows |
-| Codex | plugin : douze compétences | à chaque modification, sur macOS, Linux et Windows |
-| ChatGPT Work | plugin Codex ou paquet cloud avec le CLI | non essayé en session réelle |
-| Gemini CLI | extension : douze compétences et `GEMINI.md` | non essayé en session réelle |
-| Hermes Agent, OpenClaw, Pi | douze compétences autonomes | non essayé en session réelle |
-| Muse | paquet cloud : CLI, compétences, `DEMARRAGE.md` | non essayé en session réelle |
-| Autres agents | archive portable de compétences | selon l'agent |
+| [Claude Code (et Cowork)](#2-claude-code) | plugin : douze compétences, quatre sous-agents | à chaque modification, sur macOS, Linux et Windows |
+| [Codex](#3-codex) | plugin : douze compétences | à chaque modification, sur macOS, Linux et Windows |
+| [ChatGPT Work](#muse-et-chatgpt-work-dans-le-cloud) | plugin Codex ou paquet cloud avec le CLI | non essayé en session réelle |
+| [Gemini CLI](#gemini-cli) | extension : douze compétences et `GEMINI.md` | non essayé en session réelle |
+| [Hermes Agent, OpenClaw, Pi](#hermes-openclaw-et-pi) | douze compétences autonomes | non essayé en session réelle |
+| [Muse](#muse-et-chatgpt-work-dans-le-cloud) | paquet cloud : CLI, compétences, `DEMARRAGE.md` | non essayé en session réelle |
+| [Autres agents](#un-autre-agent) | archive portable de compétences | selon l'agent |
 
 Les quatre sous-agents ne sont livrés que dans Claude Code. Ailleurs, l'agent confie ces
 étapes à un sous-agent générique quand la plateforme en propose un, ou les fait lui-même
@@ -26,7 +40,10 @@ dans le même ordre.
 ## Installation par votre agent
 
 Cette section s'adresse à l'agent IA à qui l'utilisateur a demandé « Installe Remporte CLI en
-suivant ce guide ». Demandez l'accord de l'utilisateur avant chaque installation.
+suivant ce guide ».
+
+> [!IMPORTANT]
+> Demandez l'accord de l'utilisateur avant chaque installation.
 
 1. **Le CLI.** Vérifiez `remporte --version`. S'il manque, lancez
    `uv tool install --upgrade remporte` (ou `pipx install remporte`). Si `uv` manque aussi,
@@ -48,7 +65,7 @@ fournit ni abonnement ni clé. Sans modèle connecté, les compétences sont vis
 l'agent ne peut pas travailler.
 
 Installez [uv](https://docs.astral.sh/uv/getting-started/installation/) si nécessaire, puis
-le CLI :
+le CLI dans le terminal :
 
 ```bash
 uv tool install --upgrade remporte     # ou : pipx install remporte
@@ -60,8 +77,12 @@ Python 3.10 ou plus récent ; `uv` l'installe s'il manque.
 Le plugin et les compétences n'installent pas le CLI : il doit être présent dans
 l'environnement de l'agent.
 
-Facultatif : préparez l'espace de travail vous-même. Sinon, l'agent le propose à la première
-utilisation.
+<details>
+<summary>Facultatif : préparez l'espace de travail vous-même</summary>
+
+Sinon, l'agent le propose à la première utilisation.
+
+Dans le terminal :
 
 ```bash
 remporte espace ~/Remporte
@@ -72,6 +93,8 @@ remporte base indexer
 
 Ouvrez ensuite votre agent dans `~/Remporte` : les nouveaux DCE y sont rangés dans `DCEs/`
 et retrouvent les documents de l'entreprise.
+
+</details>
 
 ## 2. Claude Code
 
@@ -103,16 +126,6 @@ Dans l'application ChatGPT de bureau, le catalogue `.agents/plugins/marketplace.
 être choisi comme source locale dans l'annuaire des plugins, quand cette option est
 proposée.
 
-## Exemples de demandes
-
-Une fois le plugin installé, parlez à votre agent en français :
-
-- « Mets Remporte en route »
-- « Aide-moi à répondre à cet appel d'offres : ~/Téléchargements/DCE-voirie.zip »
-- « Je prends le lot 3 » ou « Reprends le dossier voirie »
-- « Vérifie que chaque exigence du cadre de réponse est traitée dans le mémoire »
-- « Remplis le DC1 et le DC2 pour ce marché »
-
 ## 4. Les autres agents
 
 Téléchargez l'archive de votre agent dans la
@@ -134,7 +147,9 @@ préfixe `remporte-` : la porte d'entrée s'appelle `remporte-repondre-ao`, la m
 
 ### Gemini CLI
 
-Le manifeste `gemini-extension.json` est à la racine du dossier décompressé :
+Le manifeste `gemini-extension.json` est à la racine du dossier décompressé.
+
+Dans le terminal :
 
 ```bash
 gemini extensions install /chemin/vers/remporte
@@ -150,7 +165,8 @@ que dans l'archive.
 
 ### Hermes, OpenClaw et Pi
 
-Depuis le dossier `remporte/` de l'archive, affichez d'abord ce qui sera installé :
+Dans le terminal, depuis le dossier `remporte/` de l'archive, affichez d'abord ce qui sera
+installé :
 
 ```bash
 python3 install_skills.py --source ./skills --destination ~/.hermes/skills
@@ -172,6 +188,8 @@ session, puis vérifiez : `hermes skills list --source local`, `openclaw skills 
 Avec OpenClaw, ouvrez l'espace qui contient à la fois `ressources/` et `DCEs/` : depuis un
 seul dossier de réponse, l'accès aux documents de l'entreprise peut être bloqué.
 
+Dans le terminal :
+
 ```bash
 openclaw agent exec --cwd "$HOME/Remporte" \
   "Utilise remporte-repondre-ao : aide-moi à répondre à cet appel d'offres, /chemin/vers/DCE.zip"
@@ -182,16 +200,19 @@ Avec Pi, les compétences se chargent aussi sans installation : `pi --skill /che
 ### Muse et ChatGPT Work dans le cloud
 
 Le paquet cloud contient le CLI de la même version, les compétences et `DEMARRAGE.md`.
-Transférez-le dans l'environnement de l'agent, puis demandez :
+Transférez-le dans l'environnement de l'agent, puis demandez-lui dans la conversation :
 
 > Décompresse le paquet Remporte dans un nouveau dossier et lis son fichier DEMARRAGE.md.
 > Vérifie les accès aux commandes et aux fichiers avant de commencer. Accompagne-moi pour la
 > mise en route, puis pour répondre à mon DCE.
 
 L'agent vérifie la présence du CLI et propose d'installer le fichier `.whl` fourni, qui peut
-télécharger ses dépendances Python. Les documents de l'entreprise et le DCE doivent être
-déposés dans ce même environnement : un chemin de votre ordinateur ne lui donne pas accès au
-fichier. Une conversation ChatGPT sans accès aux commandes ne peut pas faire ce parcours.
+télécharger ses dépendances Python.
+
+> [!IMPORTANT]
+> Les documents de l'entreprise et le DCE doivent être déposés dans ce même environnement :
+> un chemin de votre ordinateur ne lui donne pas accès au fichier. Une conversation ChatGPT
+> sans accès aux commandes ne peut pas faire ce parcours.
 
 ### Un autre agent
 
@@ -200,15 +221,27 @@ installez le CLI, créez l'espace (`remporte espace`), puis `remporte init <DCE>
 dossier contient un `AGENTS.md` (et un `CLAUDE.md` et un `GEMINI.md`) qui donne la marche à
 suivre à l'agent. L'archive portable fournit en plus les compétences au format Agent Skills.
 
+## Exemples de demandes
+
+Une fois le plugin installé, parlez à votre agent en français :
+
+- « Mets Remporte en route »
+- « Aide-moi à répondre à cet appel d'offres : ~/Téléchargements/DCE-voirie.zip »
+- « Je prends le lot 3 » ou « Reprends le dossier voirie »
+- « Vérifie que chaque exigence du cadre de réponse est traitée dans le mémoire »
+- « Remplis le DC1 et le DC2 pour ce marché »
+
 ## 5. Mettre à jour
 
-Le CLI :
+Les commandes de mise à jour se lancent dans le terminal.
+
+### Le CLI
 
 ```bash
 uv tool install --upgrade remporte
 ```
 
-Claude Code :
+### Claude Code
 
 ```bash
 claude plugin marketplace update remporte
@@ -218,7 +251,7 @@ claude plugin update remporte@remporte --scope user
 Si le plugin a été installé pour un projet seulement, lancez la mise à jour depuis ce projet
 avec le périmètre `project` ou `local`.
 
-Codex :
+### Codex
 
 ```bash
 codex plugin marketplace upgrade remporte
@@ -226,7 +259,9 @@ codex plugin remove remporte@remporte
 codex plugin add remporte@remporte
 ```
 
-Compétences autonomes : sauvegardez puis retirez les anciens dossiers `remporte-*` avant
+### Compétences autonomes
+
+Sauvegardez puis retirez les anciens dossiers `remporte-*` avant
 d'installer la nouvelle archive, le script refusant de les écraser. Le dossier
 `remporte-nouvel-ao`, s'il est encore présent, est à retirer : `remporte-repondre-ao` le
 remplace.

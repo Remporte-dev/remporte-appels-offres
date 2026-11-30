@@ -1,5 +1,16 @@
 # Consignes pour les agents qui modifient ce dépôt
 
+<p align="center">
+  <a href="README.md">Accueil</a> ·
+  <a href="TOOLS.md">Outils</a> ·
+  <a href="README-TECH.md">Fonctionnement technique</a> ·
+  <a href="docs/integrations.md">Installation</a> ·
+  <a href="PRIVACY.md">Confidentialité</a> ·
+  <a href="CONTRIBUTING.md">Contribuer</a>
+</p>
+
+[Chaque information a une seule maison](#1-chaque-information-a-une-seule-maison) · [Vérifier avant d'écrire](#2-vérifier-avant-décrire) · [Mettre la doc à jour](#3-mettre-la-doc-à-jour-dans-la-même-pull-request) · [Traductions](#4-traductions) · [Versions et liens](#5-versions-et-liens) · [Offre commerciale](#6-offre-commerciale) · [Registre](#7-registre) · [Contraintes vérifiées](#8-contraintes-vérifiées-par-les-tests) · [Avant de rendre](#9-avant-de-rendre)
+
 Ce fichier s'adresse aux agents IA (Codex, Claude Code, Gemini CLI…) et aux contributeurs
 qui modifient le code ou la documentation de Remporte CLI. Il porte les règles de
 documentation du dépôt. Les règles de contribution (périmètre de l'outil, code, tests,

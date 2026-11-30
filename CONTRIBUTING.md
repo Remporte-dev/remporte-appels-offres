@@ -1,27 +1,28 @@
 # Contribuer à Remporte CLI
 
+<p align="center">
+  <a href="README.md">Accueil</a> ·
+  <a href="TOOLS.md">Outils</a> ·
+  <a href="README-TECH.md">Fonctionnement technique</a> ·
+  <a href="docs/integrations.md">Installation</a> ·
+  <a href="PRIVACY.md">Confidentialité</a> ·
+  <strong>Contribuer</strong>
+</p>
+
 Les signalements, les retours d'usage et les propositions de code sont bienvenus. Ce
 document dit qui a contribué et comment proposer une modification.
 
-## Contributeurs
-
-| Contributeur | Rôle |
-|---|---|
-| Romain Fumeron ([@romain-flw](https://github.com/romain-flw)), Remporte | Mainteneur : conception, méthode, code |
-| Équipe Remporte ([@Remporte-dev](https://github.com/Remporte-dev)) | Publication des versions |
-
-Chaque contributeur dont une pull request est fusionnée ajoute son nom à ce tableau, dans
-cette même pull request, avec son compte GitHub et ce qu'il a apporté.
-
 ## Signaler un problème
+
+> [!IMPORTANT]
+> - **Une faille de sécurité** : écrivez à contact@remporte.fr, pas dans une issue publique.
+> - **Jamais de DCE réel ni de document d'entreprise** dans une issue : décrivez la pièce
+>   (format, nombre de pages, ce qui coince) ou fabriquez un exemple.
 
 - **Un bug ou une question d'usage** : ouvrez une
   [issue](https://github.com/Remporte-dev/remporte-appels-offres/issues). Indiquez la
   version (`remporte --version`), votre système, votre agent et la commande ou la demande
   qui a posé problème.
-- **Une faille de sécurité** : écrivez à contact@remporte.fr, pas dans une issue publique.
-- **Jamais de DCE réel ni de document d'entreprise** dans une issue : décrivez la pièce
-  (format, nombre de pages, ce qui coince) ou fabriquez un exemple.
 
 ## Proposer une modification
 
@@ -45,7 +46,7 @@ aussi pour les contributeurs humains.
 
 ## Règles
 
-**Périmètre de l'outil**
+### Périmètre de l'outil
 
 - Le CLI ne fait aucun appel réseau : ni télémétrie, ni mesure d'utilisation, ni
   téléchargement. Le plugin ne contient ni hook, ni serveur MCP, ni processus qui se lance
@@ -67,7 +68,7 @@ aussi pour les contributeurs humains.
   Quand un comportement en remplace un autre, l'ancien part dans la même pull request, avec
   ses tests.
 
-**Code et tests**
+### Code et tests
 
 - Chaque changement de comportement arrive avec le test qui le prouve.
 - Le code doit tourner sous Python 3.10 à 3.13, sur macOS, Linux et Windows : chemins,
@@ -75,27 +76,40 @@ aussi pour les contributeurs humains.
 - Les sorties `--json` restent un objet JSON unique sur la sortie standard. Un champ
   existant ne change ni de nom ni de sens sans issue préalable : des agents les lisent.
 
-**Dépendances**
+### Dépendances
 
 - Licences permissives uniquement : MIT, BSD, Apache-2.0, ISC, PSF, MPL-2.0, LGPL.
 - Refusées : AGPL, GPL seule, SSPL, BSL, Elastic, Commons Clause, licences non
   commerciales. `pymupdf` (AGPL) est exclu pour cette raison.
 - Toute nouvelle dépendance se discute dans l'issue, licence à l'appui.
 
-**Données**
+### Données
 
 - Aucun DCE réel, aucun document d'entreprise, aucun nom de client ni donnée personnelle
   dans le dépôt, y compris dans les tests. Les pièces d'essai sont fabriquées. Un test
   vérifie l'absence des noms de clients connus.
 
-**Textes et documentation**
+### Textes et documentation
 
 - Les règles de documentation sont dans [AGENTS.md](AGENTS.md) : une seule maison par
   information, doc mise à jour dans la même pull request que le code, traductions, versions
   et liens, registre.
 
-**Commits et licence**
+### Commits
 
 - Messages de commit en français, qui décrivent le comportement obtenu.
-- En contribuant, vous acceptez que votre contribution soit publiée sous la
-  [licence MIT](LICENSE) du projet.
+
+## Contributeurs
+
+| Contributeur | Rôle |
+|---|---|
+| Romain Fumeron ([@romain-flw](https://github.com/romain-flw)), Remporte | Mainteneur : conception, méthode, code |
+| Équipe Remporte ([@Remporte-dev](https://github.com/Remporte-dev)) | Publication des versions |
+
+Chaque contributeur dont une pull request est fusionnée ajoute son nom à ce tableau, dans
+cette même pull request, avec son compte GitHub et ce qu'il a apporté.
+
+## Licence
+
+En contribuant, vous acceptez que votre contribution soit publiée sous la
+[licence MIT](LICENSE) du projet.
