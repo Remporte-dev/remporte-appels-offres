@@ -80,7 +80,8 @@ Remporte](https://remporte.fr/modules-complementaires/?utm_source=github&utm_med
 | Contrôle des chiffrages face au DCE et à l'acte d'engagement | – | ✓ |
 | Travail en équipe, autorisations, agents autonomes | – | ✓ |
 | Modules par métier | – | ✓ |
-| Où sont vos données | sur votre ordinateur | serveurs en France, modèles d'IA en Europe |
+| Où sont vos données | sur votre ordinateur | serveurs en France |
+| Les modèles d'IA | à la discrétion de votre fournisseur d'IA | en Europe |
 | Support | tickets GitHub | sous 24 h |
 | Licence | MIT, code ouvert | logiciel propriétaire |
 
