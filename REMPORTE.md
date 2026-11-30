@@ -30,6 +30,24 @@ liste du dossier.
 **La base de connaissances de l'équipe.** Chacun travaille sur les mêmes documents, à jour,
 plutôt que sur des copies dispersées.
 
+**Le travail à plusieurs.** Votre équipe avance sur le même dossier de réponse, dans le
+logiciel, sans s'échanger de fichiers par mail.
+
+**Les autorisations et les accès.** Vous décidez qui voit et qui modifie quoi : les dossiers,
+la base de connaissances, les prix.
+
+**Des agents autonomes.** Ils prennent un dossier en charge sur les serveurs de Remporte,
+de la lecture du DCE aux pièces de l'offre, et vous rendent la main pour valider.
+
+**L'amélioration continue.** Les corrections de votre équipe et les résultats de vos offres
+servent aux réponses suivantes.
+
+**La sécurité de vos données.** Les modèles d'IA sont hébergés en Europe, les serveurs en
+France.
+
+**Un support sous 24 h.** Une question ou un blocage : l'équipe Remporte vous répond dans la
+journée.
+
 ## Les modules complémentaires
 
 Le logiciel couvre le dossier de réponse. Les modules complémentaires couvrent le métier :
@@ -52,6 +70,7 @@ coûts, coefficients) s'appliquent ensuite aux quantités.
 | Plomberie | Appareils sanitaires comptés ; réseaux d'eau froide, d'eau chaude et d'évacuation mesurés par diamètre |
 | Gros œuvre | Volumes de béton par ouvrage, coffrages, ratios d'acier, maçonneries, ouvertures déduites |
 | Piscine | Terrassement du bassin, volume d'eau, liner ou carrelage, plages ; filtration dimensionnée selon le volume |
+| VRD | Déblais et remblais, voiries et surfaces par revêtement, réseaux d'eaux pluviales, d'eaux usées, d'eau potable et gaines mesurés par diamètre, regards comptés |
 
 ### Plans et 3D
 
@@ -70,13 +89,19 @@ coûts, coefficients) s'appliquent ensuite aux quantités.
 | Cartes et plans annotés | Installation de chantier, sites et agences, itinéraires d'intervention |
 | Planning visuel | Planning lisible d'un coup d'œil, tiré de celui de l'entreprise |
 
-### Industrie et énergie
+### Industrie
 
 | Module | Ce qu'il fait |
 |---|---|
 | Matrice de conformité au CCTP | Chaque spécification reçoit sa réponse, conforme ou écart, avec la preuve |
+| Fiches techniques sur mesure | Fiche technique du produit configuré pour le marché, tirée des exigences du CCTP et des données de conception de l'entreprise, dans son modèle |
 | Coût du cycle de vie | Achat, maintenance, énergie et fin de vie sur la durée du marché |
 | Plan qualité du marché | Plan d'assurance qualité et analyse de risques adaptés au marché |
+
+### Énergie
+
+| Module | Ce qu'il fait |
+|---|---|
 | Engagement de performance | Situation de référence, économies garanties, méthode de mesure |
 | Plan de maintenance | Gammes, fréquences et contrôles réglementaires tirés de l'inventaire des équipements |
 | Photovoltaïque | Production estimée et implantation, au sol et en toiture |
@@ -125,7 +150,13 @@ coûts, coefficients) s'appliquent ensuite aux quantités.
 | Références et expériences mobilisées comme preuves | non | oui |
 | Contraintes et incohérences de l'acheteur détectées | non | oui |
 | Base de connaissances partagée par l'équipe | non | oui |
+| Travail à plusieurs sur un même dossier | non | oui |
+| Autorisations et accès par personne | non | oui |
+| Agents autonomes | non, votre agent IA travaille avec vous | oui, sur les serveurs de Remporte |
+| Amélioration continue à partir de vos corrections et de vos résultats | non | oui |
 | Où le travail se fait | sur votre ordinateur, avec votre agent IA | en ligne |
+| Où sont vos données | sur votre ordinateur ; votre agent IA envoie ce qu'il lit à son fournisseur de modèle | serveurs en France, modèles d'IA en Europe |
+| Support | tickets GitHub | équipe Remporte, réponse sous 24 h |
 | Compte | aucun | oui |
 | Licence | MIT, code ouvert | logiciel propriétaire |
 
