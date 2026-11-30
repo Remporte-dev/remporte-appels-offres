@@ -12,7 +12,7 @@ import re
 import sqlite3
 from pathlib import Path
 
-from remporte import lecture, travail
+from remporte import lecture, transcription, travail
 
 _TAILLE_PASSAGE = 1200
 
@@ -43,6 +43,7 @@ def indexer_dce(dossier: Path) -> int:
     fichiers = sorted(racine_texte.rglob("*.md"), key=lambda p: p.as_posix()) if racine_texte.is_dir() else []
     connexion = sqlite3.connect(index)
     try:
+        connexion.execute("BEGIN IMMEDIATE")
         connexion.execute("DROP TABLE IF EXISTS passages")
         connexion.execute(_SCHEMA)
         total = 0
@@ -68,34 +69,45 @@ def chercher_dce(dossier: Path, requete: str, limite: int = 10) -> list[dict]:
     return _chercher(Path(dossier) / ".remporte" / "index.sqlite", requete, limite)
 
 
-def indexer_base(source: Path, base: Path) -> int:
+def fichiers_base(source: Path, base: Path) -> list[Path]:
+    """Liste les documents de la source, hors du dossier de l'index."""
+    base_resolue = base.resolve()
+    return [p for p in lecture.lister_fichiers(source) if base_resolue not in p.resolve().parents]
+
+
+def indexer_base(source: Path, base: Path, *, a_transcrire: list[str] | None = None) -> int:
     """Convertit les documents de `source` et les indexe dans `base`.
 
     Les textes convertis sont mis en cache dans `base/texte/`, l'index dans
-    `base/index.sqlite`. Rend le nombre de passages indexés.
+    `base/index.sqlite`. Rend le nombre de passages indexés et, si demandé,
+    ajoute les PDF scannés sans texte à `a_transcrire`.
     """
     source = Path(source)
     base = Path(base)
     if not source.is_dir():
         raise ValueError(f"source introuvable ou pas un dossier : {source}")
-    base_resolue = base.resolve()
     (base / "texte").mkdir(parents=True, exist_ok=True)
     connexion = sqlite3.connect(base / "index.sqlite")
     try:
+        connexion.execute("BEGIN IMMEDIATE")
         connexion.execute("DROP TABLE IF EXISTS passages")
         connexion.execute(_SCHEMA)
         total = 0
-        for fichier in lecture.lister_fichiers(source):
-            if base_resolue in fichier.resolve().parents:
-                continue  # la base indexée vit dans la source : on la saute
+        for fichier in fichiers_base(source, base):
             relatif = fichier.relative_to(source)
             conversion = lecture.convertir(fichier)
-            if conversion.statut != "ok" or not conversion.texte.strip():
+            texte = (conversion.texte if conversion.statut == "ok"
+                     else transcription.retrouver(base, relatif))
+            if not texte.strip():
+                if a_transcrire is not None and transcription.a_transcrire(
+                    fichier, conversion.statut, conversion.pages
+                ):
+                    a_transcrire.append(relatif.as_posix())
                 continue
             cible = base / "texte" / Path(str(relatif) + ".md")
             cible.parent.mkdir(parents=True, exist_ok=True)
-            cible.write_text(conversion.texte, encoding="utf-8")
-            for passage in decouper_passages(conversion.texte):
+            cible.write_text(texte, encoding="utf-8", newline="\n")
+            for passage in decouper_passages(texte):
                 connexion.execute(
                     "INSERT INTO passages (piece, passage) VALUES (?, ?)",
                     (relatif.as_posix(), passage),

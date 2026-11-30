@@ -11,10 +11,11 @@ import datetime
 import importlib.resources
 import json
 import re
+import shutil
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from remporte import formats, inventaire, recherche
+from remporte import formats, inventaire, recherche, transcription
 from remporte.chemins import masquer_espace
 from remporte.lecture import convertir, decompresser_avec_etat, lister_fichiers
 
@@ -69,9 +70,19 @@ def initialiser(source: Path, dossier: Path, *, forcer: bool = False) -> dict:
     masquer_espace(dossier / ".remporte")
 
     racine_dce = dossier / "dce"
-    precedentes = _pieces_importees(dossier)
+    precedent = _etat_precedent(dossier)
+    precedentes = _pieces_importees(precedent)
     importees, retirees = _importer_dce(source, racine_dce, precedentes)
     fichiers = lister_fichiers(racine_dce)
+    anciennes_pieces = precedent.get("pieces")
+    if isinstance(anciennes_pieces, list):
+        # Une pièce peut aussi avoir été retirée directement de dce/.
+        retirees_connues = set(retirees)
+        _retirer_disparues(racine_dce, {
+            p["chemin"] for p in anciennes_pieces
+            if isinstance(p, dict) and isinstance(p.get("chemin"), str)
+            and p["chemin"] not in retirees_connues and not (racine_dce / p["chemin"]).exists()
+        })
     pieces = _lister_et_convertir(fichiers, dossier)
     _copier_gabarits(dossier, forcer)
     recherche.indexer_dce(dossier)
@@ -91,15 +102,17 @@ def initialiser(source: Path, dossier: Path, *, forcer: bool = False) -> dict:
     return donnees
 
 
-def _pieces_importees(dossier: Path) -> set[str]:
-    """Chemins importés, distincts des ajouts manuels de l'inventaire."""
+def _etat_precedent(dossier: Path) -> dict:
     chemin = dossier / ".remporte" / "etat.json"
     try:
         donnees = json.loads(chemin.read_text(encoding="utf-8"))
     except (FileNotFoundError, ValueError):
-        return set()
-    if not isinstance(donnees, dict):
-        return set()
+        return {}
+    return donnees if isinstance(donnees, dict) else {}
+
+
+def _pieces_importees(donnees: dict) -> set[str]:
+    """Chemins importés, distincts des ajouts manuels de l'inventaire."""
     importees = donnees.get("importees")
     if not isinstance(importees, list):
         # Un dossier plus ancien ne distingue pas les pièces importées des pièces
@@ -135,13 +148,20 @@ def _importer_dce(source: Path, racine: Path, precedentes: set[str]) -> tuple[se
 
 def _retirer_disparues(racine: Path, disparues: set[str]) -> list[str]:
     retirees: list[str] = []
-    racine_texte = racine.parent / ".remporte" / "texte"
+    interne = racine.parent / ".remporte"
+    racine_pages = interne / "pages"
     for chemin in sorted(disparues):
-        for base, nom in ((racine, chemin), (racine_texte, chemin + ".md")):
+        for base, nom in ((racine, chemin), (interne / "texte", chemin + ".md"),
+                          (interne / "transcriptions", chemin + ".md"), (racine_pages, chemin)):
             piece = base / nom
-            if not piece.resolve().is_relative_to(base.resolve()) or not piece.is_file():
+            if base.resolve() not in piece.resolve().parents:
                 continue
-            piece.unlink()
+            if base == racine_pages and piece.is_dir() and not piece.is_symlink():
+                shutil.rmtree(piece)
+            elif base != racine_pages and piece.is_file():
+                piece.unlink()
+            else:
+                continue
             if base == racine:
                 retirees.append(chemin)
             for parent in piece.parents:
@@ -154,31 +174,39 @@ def _retirer_disparues(racine: Path, disparues: set[str]) -> list[str]:
 def _lister_et_convertir(fichiers: list[Path], dossier: Path) -> list[dict]:
     """Convertit chaque pièce du DCE, met en cache le texte, classe, rend."""
     racine_dce = dossier / "dce"
-    racine_texte = dossier / ".remporte" / "texte"
+    interne = dossier / ".remporte"
+    racine_texte = interne / "texte"
     pieces: list[dict] = []
     for fichier in fichiers:
         relatif = fichier.relative_to(racine_dce)
         conversion = convertir(fichier)
-        if conversion.statut == "ok":
-            cache = racine_texte / Path(str(relatif) + ".md")
+        transcrit = (transcription.retrouver(interne, relatif)
+                     if conversion.statut != "ok" else "")
+        texte = transcrit or conversion.texte
+        statut = "ok" if transcrit else conversion.statut
+        cache = racine_texte / (str(relatif) + ".md")
+        if statut == "ok":
             cache.parent.mkdir(parents=True, exist_ok=True)
-            cache.write_text(conversion.texte, encoding="utf-8")
-        classement = inventaire.classer(fichier, conversion.texte)
+            cache.write_text(texte, encoding="utf-8", newline="\n")
+        elif cache.is_file() and cache.resolve().is_relative_to(racine_texte.resolve()):
+            cache.unlink()
+        classement = inventaire.classer(fichier, texte)
         pieces.append({
             "chemin": relatif.as_posix(),
             "type": classement.type,
             "indice": classement.indice,
-            "statut": conversion.statut,
+            "statut": statut,
             "pages": conversion.pages,
-            "texte": len(conversion.texte),
-            "motif": conversion.motif,
+            "texte": len(texte),
+            "motif": transcription.MOTIF if transcrit else conversion.motif,
+            **({"origine": "transcription"} if transcrit else {}),
         })
     return pieces
 
 
 def _ecrire_inventaire(dossier: Path, pieces: list[dict], source: Path) -> None:
     """Génère 01-pieces.md : tableau, pièces non converties, attendues, ligne Remporte."""
-    from remporte import lots
+    from remporte import ecritures, lots
 
     try:
         tri = lots.lire(dossier)
@@ -199,17 +227,21 @@ def _ecrire_inventaire(dossier: Path, pieces: list[dict], source: Path) -> None:
         pages = str(piece["pages"]) if piece["pages"] is not None else "—"
         texte = f"{piece['texte']:,}".replace(",", " ") + " car." if piece["texte"] else "—"
         chemin = f"dce/{piece['chemin']}"
+        statut = "ok (transcription)" if piece.get("origine") == "transcription" else piece["statut"]
         lignes.append(
             f"| {piece['type']} | {libelles.get(chemin, '—')} | `{_nom(chemin)}` "
-            f"| {piece['statut']} | {pages} | {texte} |"
+            f"| {statut} | {pages} | {texte} |"
         )
     problemes = [p for p in pieces if p["statut"] != "ok"]
     lignes += ["", "## Pièces non converties", ""]
     if problemes:
-        lignes += [
-            f"- `dce/{_nom(p['chemin'])}` : {p['statut']} — {p['motif'] or 'sans motif'}"
-            for p in problemes
-        ]
+        for p in problemes:
+            renvoi = (transcription.RENVOI
+                      if transcription.a_transcrire(Path(p["chemin"]), p["statut"], p["pages"])
+                      else "")
+            lignes.append(
+                f"- `dce/{_nom(p['chemin'])}` : {p['statut']} — {p['motif'] or 'sans motif'}{renvoi}"
+            )
     else:
         lignes.append("Toutes les pièces ont été converties.")
     manquantes = inventaire.pieces_attendues_absentes({p["type"] for p in pieces})
@@ -235,9 +267,8 @@ def _ecrire_inventaire(dossier: Path, pieces: list[dict], source: Path) -> None:
                 "fichier de l'acheteur, sans toucher à ses formules "
                 f"(`remporte guide {guide}`)"
             )
-    (dossier / "01-pieces.md").write_text(
-        "\n".join(lignes) + "\n", encoding="utf-8"
-    )
+    dossier = dossier.resolve()
+    ecritures.publier(dossier, {dossier / "01-pieces.md": ("\n".join(lignes) + "\n").encode("utf-8")})
 
 
 def _gabarit(nom: str) -> str | None:
