@@ -3,6 +3,16 @@
 *English translation of the [README](../../README.md). The French version is the reference.
 The method, the skills and every document the tool produces are in French.*
 
+<p align="center">
+  <a href="#how-does-it-work-in-practice"><b>How it works</b></a> ·
+  <a href="#the-workflow"><b>The workflow</b></a> ·
+  <a href="#what-you-receive-at-the-end"><b>What you receive</b></a> ·
+  <a href="../integrations.md"><b>Installation</b></a> ·
+  <a href="#documentation-in-french"><b>Documentation</b></a>
+  <br>
+  <a href="../../README.md">Version française</a>
+</p>
+
 A repository of skills (plugin or local CLI) that lets your AI assist you with your answers
 to French public tenders (*appels d'offres*).
 
@@ -31,7 +41,8 @@ the tender response software.
 
 Manual installation, agent by agent: [installation guide](../integrations.md) (in French).
 
-### What happens during installation
+<details>
+<summary><b>What happens during installation</b></summary>
 
 Your agent first checks that it can run commands and read and write files. It then installs
 two things, each with your consent:
@@ -46,7 +57,10 @@ two things, each with your consent:
 Nothing runs in the background and no account is created: the plugin only acts when you ask
 it something. You then reopen your agent so that it loads the plugin.
 
-### What happens during setup
+</details>
+
+<details>
+<summary><b>What happens during setup</b></summary>
 
 « Mets Remporte en route »: the agent guides you one step at a time.
 
@@ -80,11 +94,14 @@ Every agent reads this profile before working: it feeds the *DC1* and *DC2* form
 go/no-go and the staffing part of the proposal. Each new tender then finds your evidence
 without you having to provide it again.
 
-**Privacy notice.** Everything happens on your computer. We have no access to any of your
-data: the tool sends no information to our servers. Only your AI agent sends what it reads
-to its model provider, under the terms of your subscription. Trust does not exclude
-verification: we invite you to audit this code before installing it. Details:
-[data and privacy](../../PRIVACY.md) (English summary at the end).
+</details>
+
+> [!NOTE]
+> **Privacy notice.** Everything happens on your computer. We have no access to any of your
+> data: the tool sends no information to our servers. Only your AI agent sends what it reads
+> to its model provider, under the terms of your subscription. Trust does not exclude
+> verification: we invite you to audit this code before installing it. Details:
+> [data and privacy](../../PRIVACY.md) (English summary at the end).
 
 ---
 
@@ -123,8 +140,10 @@ suggests an internal deadline three working days earlier.
 | Consistency | Cross-checks amounts, deadlines, staffing, subcontractors and commitments from one document to another | `06-coherence.md` |
 | Application and submission | Fills *DC1*, *DC2* and *DC4* on the official forms, prepares the imposed files, lists what you still have to provide or sign | `candidature/valeurs.json`, `reponse/`, `export/` |
 
-Pricing can come before the go/no-go if you want the price first. As long as a review
-reports a blocking issue, nothing goes to the buyer.
+Pricing can come before the go/no-go if you want the price first.
+
+> [!IMPORTANT]
+> As long as a review reports a blocking issue, nothing goes to the buyer.
 
 ## What remains your decision
 
@@ -136,34 +155,32 @@ consultation rules say about it and lets you decide.
 
 ## What you receive at the end
 
-- **`reponse/`**: everything that goes to the buyer. Proposal, price schedule, commitment
-  form, imposed files, *DC1*, *DC2*, *DC4*. For a contract split into lots, one folder per
-  chosen lot: `reponse/Lot <id> - <title>/`.
-- **`export/`**: your working documents. `analyse.html` (analysis and go/no-go, readable by a
-  manager), `feuille-de-route.html` (progress, sections, gaps to fill), `dossier.html` and
-  `matrice-conformite.xlsx` (each requirement and the section that addresses it).
+<table>
+<tr>
+<th align="left">For the buyer · <code>reponse/</code></th>
+<th align="left">For you · <code>export/</code></th>
+</tr>
+<tr>
+<td valign="top">Everything that goes to the buyer. Proposal, price schedule, commitment form, imposed files, <i>DC1</i>, <i>DC2</i>, <i>DC4</i>. For a contract split into lots, one folder per chosen lot: <code>reponse/Lot &lt;id&gt; - &lt;title&gt;/</code>.</td>
+<td valign="top">Your working documents. <code>analyse.html</code> (analysis and go/no-go, readable by a manager), <code>feuille-de-route.html</code> (progress, sections, gaps to fill), <code>dossier.html</code> and <code>matrice-conformite.xlsx</code> (each requirement and the section that addresses it).</td>
+</tr>
+</table>
 
 Your agent produces the Word proposal with its own tools, in your company template if you
 give it one.
 
 ## Special cases
 
-- **Imposed response framework (*CRT*)**: the proposal follows its structure exactly. When
-  requirements are numbered, the tool lists those that no section addresses yet. A proposal
-  that misses a requirement loses points without anyone noticing.
-- **Imposed Excel or Word file**: the agent answers in the buyer's own file, without changing
-  its structure or formulas.
-- **Scanned PDFs**: the tool renders each page as an image. If your agent can read images,
-  it transcribes them, and the document can then be read and searched like the others. It
-  tells you which documents come from a scan, so you can check the amounts on the original.
-- **Old `.doc` and `.xls` formats**: read like the others. When they must be filled in, the
-  tool makes an editable copy in the current format in the submission folder.
-- **Page limit**: detected in the *DCE* and recalled during drafting.
-- **Oral presentation**: outline based on the criteria, slides in the company template,
-  likely questions from the buyer.
-- **Visuals**: schedule, organisation chart, method diagram, to insert in the proposal.
-- **Private contracts**: analysis, outline, drafting and review work. *DC1*, *DC2* and *DC4*
-  only apply to public procurement.
+| Case | What the agent does |
+|---|---|
+| **Imposed response framework (*CRT*)** | The proposal follows its structure exactly. When requirements are numbered, the tool lists those that no section addresses yet. A proposal that misses a requirement loses points without anyone noticing. |
+| **Imposed Excel or Word file** | The agent answers in the buyer's own file, without changing its structure or formulas. |
+| **Scanned PDFs** | The tool renders each page as an image. If your agent can read images, it transcribes them, and the document can then be read and searched like the others. It tells you which documents come from a scan, so you can check the amounts on the original. |
+| **Old `.doc` and `.xls` formats** | Read like the others. When they must be filled in, the tool makes an editable copy in the current format in the submission folder. |
+| **Page limit** | Detected in the *DCE* and recalled during drafting. |
+| **Oral presentation** | Outline based on the criteria, slides in the company template, likely questions from the buyer. |
+| **Visuals** | Schedule, organisation chart, method diagram, to insert in the proposal. |
+| **Private contracts** | Analysis, outline, drafting and review work. *DC1*, *DC2* and *DC4* only apply to public procurement. |
 
 ## Limits
 

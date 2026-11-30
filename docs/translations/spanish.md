@@ -4,6 +4,16 @@
 referencia. El método, las competencias y todos los documentos que produce la herramienta
 están en francés.*
 
+<p align="center">
+  <a href="#cómo-funciona-en-la-práctica"><b>Cómo funciona</b></a> ·
+  <a href="#el-recorrido"><b>El recorrido</b></a> ·
+  <a href="#lo-que-recibe-al-final"><b>Lo que recibe</b></a> ·
+  <a href="../integrations.md"><b>Instalación</b></a> ·
+  <a href="#documentación-en-francés"><b>Documentación</b></a>
+  <br>
+  <a href="../../README.md">Versión francesa</a>
+</p>
+
 Repositorio de skills (plugin o CLI local) que permite a su IA acompañarle en sus respuestas
 a licitaciones públicas francesas (*appels d'offres*).
 
@@ -32,7 +42,8 @@ el software de respuesta a licitaciones.
 
 Instalación manual, agente por agente: [guía de instalación](../integrations.md) (en francés).
 
-### Qué ocurre durante la instalación
+<details>
+<summary><b>Qué ocurre durante la instalación</b></summary>
 
 Su agente comprueba primero que puede ejecutar comandos y leer y escribir archivos. Después
 instala dos cosas, cada una con su consentimiento:
@@ -47,7 +58,10 @@ instala dos cosas, cada una con su consentimiento:
 Nada se ejecuta en segundo plano y no se crea ninguna cuenta: el plugin solo actúa cuando
 usted le pide algo. Después vuelve a abrir su agente para que cargue el plugin.
 
-### Qué ocurre durante la puesta en marcha
+</details>
+
+<details>
+<summary><b>Qué ocurre durante la puesta en marcha</b></summary>
 
 « Mets Remporte en route »: el agente le acompaña paso a paso.
 
@@ -81,12 +95,15 @@ Todos los agentes leen esta ficha antes de trabajar: alimenta los formularios *D
 el go/no-go y los medios humanos de la memoria. Así, cada nueva licitación encuentra sus
 pruebas sin que tenga que volver a darlas.
 
-**Aviso de confidencialidad.** Todo ocurre en su ordenador. No tenemos acceso a ninguno de
-sus datos: la herramienta no envía ninguna información a nuestros servidores. Solo su agente
-de IA transmite lo que lee a su proveedor de modelo, según las condiciones de su
-suscripción. La confianza no excluye el control: le invitamos a auditar este código antes de
-instalarlo. Detalles: [datos y confidencialidad](../../PRIVACY.md) (resumen en inglés al
-final).
+</details>
+
+> [!NOTE]
+> **Aviso de confidencialidad.** Todo ocurre en su ordenador. No tenemos acceso a ninguno de
+> sus datos: la herramienta no envía ninguna información a nuestros servidores. Solo su agente
+> de IA transmite lo que lee a su proveedor de modelo, según las condiciones de su
+> suscripción. La confianza no excluye el control: le invitamos a auditar este código antes de
+> instalarlo. Detalles: [datos y confidencialidad](../../PRIVACY.md) (resumen en inglés al
+> final).
 
 ---
 
@@ -125,8 +142,10 @@ de presentación, y le propone una fecha interna tres días hábiles antes.
 | Coherencia | Contrasta importes, plazos, personal, subcontratistas y compromisos de un documento a otro | `06-coherence.md` |
 | Candidatura y presentación | Rellena *DC1*, *DC2* y *DC4* en los formularios oficiales, prepara los archivos impuestos y enumera lo que usted aún debe aportar o firmar | `candidature/valeurs.json`, `reponse/`, `export/` |
 
-Los precios pueden ir antes del go/no-go si quiere conocer el precio primero. Mientras una
-revisión señale un punto bloqueante, nada se envía al comprador.
+Los precios pueden ir antes del go/no-go si quiere conocer el precio primero.
+
+> [!IMPORTANT]
+> Mientras una revisión señale un punto bloqueante, nada se envía al comprador.
 
 ## Lo que sigue siendo su decisión
 
@@ -139,36 +158,32 @@ reglamento de la consulta y le deja decidir.
 
 ## Lo que recibe al final
 
-- **`reponse/`**: todo lo que se envía al comprador. Memoria, cuadro de precios, acta de
-  compromiso, archivos impuestos, *DC1*, *DC2*, *DC4*. Para un contrato dividido en lotes,
-  una carpeta por lote elegido: `reponse/Lot <id> - <título>/`.
-- **`export/`**: sus documentos de trabajo. `analyse.html` (análisis y go/no-go, legibles
-  por un directivo), `feuille-de-route.html` (avance, secciones, huecos por completar),
-  `dossier.html` y `matrice-conformite.xlsx` (cada requisito y la sección que lo trata).
+<table>
+<tr>
+<th align="left">Para el comprador · <code>reponse/</code></th>
+<th align="left">Para usted · <code>export/</code></th>
+</tr>
+<tr>
+<td valign="top">Todo lo que se envía al comprador. Memoria, cuadro de precios, acta de compromiso, archivos impuestos, <i>DC1</i>, <i>DC2</i>, <i>DC4</i>. Para un contrato dividido en lotes, una carpeta por lote elegido: <code>reponse/Lot &lt;id&gt; - &lt;título&gt;/</code>.</td>
+<td valign="top">Sus documentos de trabajo. <code>analyse.html</code> (análisis y go/no-go, legibles por un directivo), <code>feuille-de-route.html</code> (avance, secciones, huecos por completar), <code>dossier.html</code> y <code>matrice-conformite.xlsx</code> (cada requisito y la sección que lo trata).</td>
+</tr>
+</table>
 
 Su agente produce la memoria en Word con sus propias herramientas, en la plantilla de su
 empresa si se la proporciona.
 
 ## Casos particulares
 
-- **Marco de respuesta impuesto (*CRT*)**: la memoria reproduce su estructura tal cual.
-  Cuando los requisitos están numerados, la herramienta enumera los que ninguna sección trata
-  todavía. Una memoria que olvida un requisito pierde puntos sin que nadie lo note.
-- **Archivo Excel o Word impuesto**: el agente responde en el propio archivo del comprador,
-  sin cambiar su estructura ni sus fórmulas.
-- **PDF escaneados**: la herramienta convierte cada página en imagen. Si su agente sabe leer
-  imágenes, las transcribe, y el documento se lee y se busca después como los demás. Le
-  indica qué documentos proceden de un escaneo, para que compruebe los importes en el
-  original.
-- **Formatos antiguos `.doc` y `.xls`**: se leen como los demás. Cuando hay que rellenarlos,
-  la herramienta hace una copia editable en el formato actual en la carpeta de presentación.
-- **Límite de páginas**: detectado en el *DCE* y recordado durante la redacción.
-- **Presentación oral**: guion basado en los criterios, diapositivas en la plantilla de la
-  empresa, preguntas probables del comprador.
-- **Elementos visuales**: planificación, organigrama, esquema de método, para insertar en la
-  memoria.
-- **Contratos privados**: el análisis, el índice, la redacción y la revisión funcionan.
-  *DC1*, *DC2* y *DC4* solo se aplican a la contratación pública.
+| Caso | Lo que hace el agente |
+|---|---|
+| **Marco de respuesta impuesto (*CRT*)** | La memoria reproduce su estructura tal cual. Cuando los requisitos están numerados, la herramienta enumera los que ninguna sección trata todavía. Una memoria que olvida un requisito pierde puntos sin que nadie lo note. |
+| **Archivo Excel o Word impuesto** | El agente responde en el propio archivo del comprador, sin cambiar su estructura ni sus fórmulas. |
+| **PDF escaneados** | La herramienta convierte cada página en imagen. Si su agente sabe leer imágenes, las transcribe, y el documento se lee y se busca después como los demás. Le indica qué documentos proceden de un escaneo, para que compruebe los importes en el original. |
+| **Formatos antiguos `.doc` y `.xls`** | Se leen como los demás. Cuando hay que rellenarlos, la herramienta hace una copia editable en el formato actual en la carpeta de presentación. |
+| **Límite de páginas** | Detectado en el *DCE* y recordado durante la redacción. |
+| **Presentación oral** | Guion basado en los criterios, diapositivas en la plantilla de la empresa, preguntas probables del comprador. |
+| **Elementos visuales** | Planificación, organigrama, esquema de método, para insertar en la memoria. |
+| **Contratos privados** | El análisis, el índice, la redacción y la revisión funcionan. *DC1*, *DC2* y *DC4* solo se aplican a la contratación pública. |
 
 ## Límites
 

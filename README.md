@@ -2,12 +2,23 @@
 
 <p align="center"><img src="https://raw.githubusercontent.com/Remporte-dev/remporte-appels-offres/main/docs/remporte-cli.png" alt="Remporte CLI : le CLI appels d'offres pour votre agent IA, du DCE au mémoire technique, avec Claude Code, Codex ou Gemini CLI" width="100%"></p>
 
-[![Tests](https://github.com/Remporte-dev/remporte-appels-offres/actions/workflows/tests.yml/badge.svg)](https://github.com/Remporte-dev/remporte-appels-offres/actions/workflows/tests.yml)
-[![PyPI](https://img.shields.io/pypi/v/remporte?color=1d2b50)](https://pypi.org/project/remporte/)
-[![Licence MIT](https://img.shields.io/badge/licence-MIT-1d2b50)](https://github.com/Remporte-dev/remporte-appels-offres/blob/main/LICENSE)
-[![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-1d2b50)](https://github.com/Remporte-dev/remporte-appels-offres/blob/main/pyproject.toml)
+<p align="center">
+  <a href="https://github.com/Remporte-dev/remporte-appels-offres/actions/workflows/tests.yml"><img src="https://github.com/Remporte-dev/remporte-appels-offres/actions/workflows/tests.yml/badge.svg" alt="Tests"></a>
+  <a href="https://pypi.org/project/remporte/"><img src="https://img.shields.io/pypi/v/remporte?color=1d2b50" alt="PyPI"></a>
+  <a href="https://github.com/Remporte-dev/remporte-appels-offres/blob/main/LICENSE"><img src="https://img.shields.io/badge/licence-MIT-1d2b50" alt="Licence MIT"></a>
+  <a href="https://github.com/Remporte-dev/remporte-appels-offres/blob/main/pyproject.toml"><img src="https://img.shields.io/badge/python-3.10%2B-1d2b50" alt="Python 3.10+"></a>
+</p>
 
-**[English](https://github.com/Remporte-dev/remporte-appels-offres/blob/main/docs/translations/english.md)** · **[Español](https://github.com/Remporte-dev/remporte-appels-offres/blob/main/docs/translations/spanish.md)**
+<p align="center">
+  <a href="#comment-ça-fonctionne-concrètement-"><b>Comment ça fonctionne</b></a> ·
+  <a href="#le-parcours"><b>Le parcours</b></a> ·
+  <a href="#ce-que-vous-recevez-à-la-fin"><b>Ce que vous recevez</b></a> ·
+  <a href="https://github.com/Remporte-dev/remporte-appels-offres/blob/main/docs/integrations.md"><b>Installation</b></a> ·
+  <a href="#documentation"><b>Documentation</b></a>
+  <br>
+  <a href="https://github.com/Remporte-dev/remporte-appels-offres/blob/main/docs/translations/english.md">English</a> ·
+  <a href="https://github.com/Remporte-dev/remporte-appels-offres/blob/main/docs/translations/spanish.md">Español</a>
+</p>
 
 Répertoire de skills (plugin ou CLI local) permettant à votre IA de vous accompagner dans vos
 réponses à appels d'offres.
@@ -35,7 +46,8 @@ le logiciel de réponse aux appels d'offres.
 3. **Pour répondre à un appel d'offres, donnez-lui la référence du DCE sur votre poste**, et
    il y répond : « Aide-moi à répondre à cet appel d'offres : ~/Téléchargements/DCE-voirie.zip ».
 
-### Ce qui se passe à l'installation
+<details>
+<summary><b>Ce qui se passe à l'installation</b></summary>
 
 Votre agent vérifie d'abord qu'il peut lancer des commandes et lire et écrire des fichiers.
 Puis il installe deux choses, chacune après votre accord :
@@ -50,7 +62,10 @@ Puis il installe deux choses, chacune après votre accord :
 Rien ne tourne en arrière-plan et aucun compte n'est créé : le plugin n'agit que lorsque vous
 lui demandez quelque chose. Vous rouvrez ensuite votre agent pour qu'il le charge.
 
-### Ce qui se passe à la mise en route
+</details>
+
+<details>
+<summary><b>Ce qui se passe à la mise en route</b></summary>
 
 « Mets Remporte en route » : l'agent vous accompagne une étape à la fois.
 
@@ -84,32 +99,22 @@ Tous les agents lisent cette fiche avant de travailler : elle alimente les DC1 e
 go/no-go et les moyens humains du mémoire. Chaque nouvel appel d'offres retrouve ainsi vos
 preuves sans que vous ayez à les redonner.
 
+</details>
+
 Installation à la main, agent par agent : [guide d'installation](https://github.com/Remporte-dev/remporte-appels-offres/blob/main/docs/integrations.md).
 
-**Avis de confidentialité.** Tout se passe sur votre ordinateur. Nous n'avons accès à aucune
-de vos données : l'outil ne renvoie aucune information vers nos serveurs. Seul votre agent
-IA transmet ce qu'il lit à son fournisseur de modèle, selon les conditions de votre
-abonnement. La confiance n'excluant pas le contrôle, nous vous invitons à auditer ce code
-avant de l'installer pour vous en convaincre. Détails : [données et confidentialité](https://github.com/Remporte-dev/remporte-appels-offres/blob/main/PRIVACY.md).
+> [!NOTE]
+> **Avis de confidentialité.** Tout se passe sur votre ordinateur. Nous n'avons accès à aucune
+> de vos données : l'outil ne renvoie aucune information vers nos serveurs. Seul votre agent
+> IA transmet ce qu'il lit à son fournisseur de modèle, selon les conditions de votre
+> abonnement. La confiance n'excluant pas le contrôle, nous vous invitons à auditer ce code
+> avant de l'installer pour vous en convaincre. Détails : [données et confidentialité](https://github.com/Remporte-dev/remporte-appels-offres/blob/main/PRIVACY.md).
 
 ---
 
 ## Le parcours
 
-```mermaid
-flowchart LR
-    DCE[DCE.zip] --> P[pièces et index] --> T[tri des lots]
-    T --> C{vous choisissez<br/>les lots}
-    C --> A[analyse de chaque lot<br/>et questions à l'acheteur]
-    A --> G{go / no-go}
-    G -->|go| CH[chiffrage<br/>avec vos prix]
-    CH --> M{mémoire ?}
-    M -->|oui| PL[plan] --> R[rédaction] --> RL[relecture]
-    M -->|non| AP[autres pièces]
-    RL --> AP
-    AP --> CO[contrôle de cohérence] --> E[remise]
-    B[(vos documents<br/>ressources/)] -.-> R
-```
+<p align="center"><img src="https://raw.githubusercontent.com/Remporte-dev/remporte-appels-offres/main/docs/remporte-parcours.png" alt="Le parcours en quatre temps. Lire le DCE : pièces et index, tri des lots, vous décidez des lots retenus. Analyser : analyse de chaque lot, questions à l'acheteur, vous décidez du go ou no-go. Préparer l'offre : vous décidez de vos prix et du mémoire, puis rédaction et relecture. Contrôler et remettre : DC1, DC2, DC4 et fichiers imposés, contrôle de cohérence, remise." width="100%"></p>
 
 L'agent lit tout le DCE avant de vous poser la moindre question. Il vous présente ensuite
 l'acheteur, l'objet, les lots avec son avis sur chacun et la date limite de remise, et vous
@@ -129,8 +134,10 @@ propose une date interne trois jours ouvrés avant.
 | Cohérence | Recoupe montants, délais, effectifs, sous-traitants et engagements d'une pièce à l'autre | `06-coherence.md` |
 | Candidature et remise | Remplit DC1, DC2 et DC4 sur les formulaires officiels, prépare les fichiers imposés, liste ce que vous devez encore fournir ou signer | `candidature/valeurs.json`, `reponse/`, `export/` |
 
-Le chiffrage peut passer avant le go/no-go si vous voulez le prix d'abord. Tant qu'une
-relecture signale un point bloquant, rien ne part chez l'acheteur.
+Le chiffrage peut passer avant le go/no-go si vous voulez le prix d'abord.
+
+> [!IMPORTANT]
+> Tant qu'une relecture signale un point bloquant, rien ne part chez l'acheteur.
 
 ## Ce qui reste votre décision
 
@@ -143,34 +150,37 @@ règlement de la consultation en dit et vous laisse trancher.
 
 ## Ce que vous recevez à la fin
 
-- **`reponse/`** : tout ce qui part chez l'acheteur. Mémoire, bordereau de prix, acte
-  d'engagement, fichiers imposés, DC1, DC2, DC4. Pour un marché alloti, un dossier par lot
-  retenu : `reponse/Lot <id> - <intitulé>/`.
-- **`export/`** : vos documents de travail. `analyse.html` (analyse et go/no-go, lisibles par
-  un dirigeant), `feuille-de-route.html` (avancement, sections, trous à combler),
-  `dossier.html` et `matrice-conformite.xlsx` (chaque exigence et la section qui la traite).
+<table>
+<tr>
+<th align="left">Pour l'acheteur · <code>reponse/</code></th>
+<th align="left">Pour vous · <code>export/</code></th>
+</tr>
+<tr>
+<td valign="top">Tout ce qui part chez l'acheteur. Mémoire, bordereau de prix, acte d'engagement,
+fichiers imposés, DC1, DC2, DC4. Pour un marché alloti, un dossier par lot retenu :
+<code>reponse/Lot &lt;id&gt; - &lt;intitulé&gt;/</code>.</td>
+<td valign="top">Vos documents de travail. <code>analyse.html</code> (analyse et go/no-go, lisibles par
+un dirigeant), <code>feuille-de-route.html</code> (avancement, sections, trous à combler),
+<code>dossier.html</code> et <code>matrice-conformite.xlsx</code> (chaque exigence et la section qui
+la traite).</td>
+</tr>
+</table>
 
 Le mémoire Word est produit par votre agent, avec ses propres outils, dans le modèle de
 votre entreprise si vous lui en donnez un.
 
 ## Les cas particuliers
 
-- **Cadre de réponse imposé (CRT)** : le mémoire reprend sa structure à l'identique. Quand
-  les exigences sont numérotées, l'outil liste celles qu'aucune section ne traite encore. Un
-  mémoire qui oublie une exigence perd des points sans que personne ne le remarque.
-- **Fichier Excel ou Word imposé** : l'agent répond dans le fichier de l'acheteur, sans
-  changer sa structure ni ses formules.
-- **PDF scannés** : l'outil rend chaque page en image. Si votre agent sait lire les images,
-  il les transcrit, et la pièce se lit et se cherche ensuite comme les autres. Il vous dit
-  quelles pièces viennent d'un scan, pour que vous vérifiiez les montants sur l'original.
-- **Anciens formats `.doc` et `.xls`** : lus comme les autres. Quand il faut les remplir,
-  l'outil en fait une copie modifiable au format récent dans le dossier de remise.
-- **Limite de pages** : repérée dans le DCE et rappelée à la rédaction.
-- **Soutenance orale** : déroulé calé sur les critères, support dans le modèle de
-  l'entreprise, questions probables de l'acheteur.
-- **Visuels** : planning, organigramme, schéma de méthode, à insérer dans le mémoire.
-- **Marchés privés** : analyse, plan, rédaction et relecture fonctionnent. Les DC1, DC2 et
-  DC4 ne concernent que la commande publique.
+| Cas | Ce que fait l'agent |
+|---|---|
+| **Cadre de réponse imposé (CRT)** | Le mémoire reprend sa structure à l'identique. Quand les exigences sont numérotées, l'outil liste celles qu'aucune section ne traite encore. Un mémoire qui oublie une exigence perd des points sans que personne ne le remarque. |
+| **Fichier Excel ou Word imposé** | L'agent répond dans le fichier de l'acheteur, sans changer sa structure ni ses formules. |
+| **PDF scannés** | L'outil rend chaque page en image. Si votre agent sait lire les images, il les transcrit, et la pièce se lit et se cherche ensuite comme les autres. Il vous dit quelles pièces viennent d'un scan, pour que vous vérifiiez les montants sur l'original. |
+| **Anciens formats `.doc` et `.xls`** | Lus comme les autres. Quand il faut les remplir, l'outil en fait une copie modifiable au format récent dans le dossier de remise. |
+| **Limite de pages** | Repérée dans le DCE et rappelée à la rédaction. |
+| **Soutenance orale** | Déroulé calé sur les critères, support dans le modèle de l'entreprise, questions probables de l'acheteur. |
+| **Visuels** | Planning, organigramme, schéma de méthode, à insérer dans le mémoire. |
+| **Marchés privés** | Analyse, plan, rédaction et relecture fonctionnent. Les DC1, DC2 et DC4 ne concernent que la commande publique. |
 
 ## Limites
 
