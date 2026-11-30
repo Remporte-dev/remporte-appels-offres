@@ -40,7 +40,10 @@ plugin/                le plugin, commun à Claude Code et Codex
 scripts/               construction des archives et installation des compétences portables
 tests/                 tests automatiques
 docs/                  guide d'installation par agent, image du README
+  translations/        README traduit : english.md, spanish.md
 releases/vX.Y.Z/       archives publiées pour chaque version
+AGENTS.md              règles de documentation, lues par les agents qui modifient le dépôt
+CLAUDE.md              renvoi vers AGENTS.md pour Claude Code
 ```
 
 | Module | Rôle |

@@ -7,6 +7,8 @@
 [![Licence MIT](https://img.shields.io/badge/licence-MIT-1d2b50)](https://github.com/Remporte-dev/remporte-appels-offres/blob/main/LICENSE)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-1d2b50)](https://github.com/Remporte-dev/remporte-appels-offres/blob/main/pyproject.toml)
 
+**[English](https://github.com/Remporte-dev/remporte-appels-offres/blob/main/docs/translations/english.md)** · **[Español](https://github.com/Remporte-dev/remporte-appels-offres/blob/main/docs/translations/spanish.md)**
+
 Remporte CLI aide votre agent IA (Claude Code, Codex, Gemini CLI, Pi…) à préparer la réponse
 à un marché public français : lecture du DCE, choix des lots, analyse, go/no-go, chiffrage,
 mémoire technique, relectures, contrôle de cohérence, formulaires DC1, DC2 et DC4. Gratuit,
@@ -178,19 +180,8 @@ connaissances partagée par l'équipe. Présentation :
 | [docs/integrations.md](https://github.com/Remporte-dev/remporte-appels-offres/blob/main/docs/integrations.md) | celui qui installe | installation et mise à jour, agent par agent |
 | [PRIVACY.md](https://github.com/Remporte-dev/remporte-appels-offres/blob/main/PRIVACY.md) | votre DSI, votre direction | ce que deviennent vos données |
 | [CONTRIBUTING.md](https://github.com/Remporte-dev/remporte-appels-offres/blob/main/CONTRIBUTING.md) | celui qui veut contribuer | contributeurs et règles de contribution |
-
-## In English
-
-**Remporte CLI** is an open-source command-line tool and agent plugin that helps an AI agent
-(Claude Code, Codex, Gemini CLI, Pi) answer **French public procurement tenders** (*appels
-d'offres*, *marchés publics*). You hand the tender documents (DCE) to your agent and ask in
-plain French; there is no command to type. The agent reads the DCE, sorts it by lot, lets you
-choose the lots, extracts weighted award criteria, requirements and questions for the buyer,
-fills the price schedule with your prices, drafts the technical proposal (*mémoire
-technique*) from your company documents, checks coverage of every numbered requirement, fills
-the official DC1, DC2 and DC4 forms and cross-checks the whole bid for inconsistencies. The
-CLI needs no account and makes no network calls. The method and outputs are in French.
-Technical overview: [README-TECH.md](https://github.com/Remporte-dev/remporte-appels-offres/blob/main/README-TECH.md).
+| [AGENTS.md](https://github.com/Remporte-dev/remporte-appels-offres/blob/main/AGENTS.md) | les agents IA et les contributeurs qui modifient le dépôt | règles de documentation |
+| [English](https://github.com/Remporte-dev/remporte-appels-offres/blob/main/docs/translations/english.md), [Español](https://github.com/Remporte-dev/remporte-appels-offres/blob/main/docs/translations/spanish.md) | lecteurs non francophones | ce README traduit |
 
 ## Licence
 

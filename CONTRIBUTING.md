@@ -38,7 +38,10 @@ cette même pull request, avec son compte GitHub et ce qu'il a apporté.
 4. Ouvrez une pull request vers `main`. L'intégration continue doit être verte sur macOS,
    Linux et Windows avant toute fusion.
 
-Le fonctionnement interne est décrit dans [README-TECH.md](README-TECH.md).
+Le fonctionnement interne est décrit dans [README-TECH.md](README-TECH.md). Les règles de
+documentation (où écrire quoi, quoi mettre à jour dans la même pull request, traductions,
+registre) sont dans [AGENTS.md](AGENTS.md) : les agents IA le lisent d'eux-mêmes, et il vaut
+aussi pour les contributeurs humains.
 
 ## Règles
 
@@ -50,6 +53,13 @@ Le fonctionnement interne est décrit dans [README-TECH.md](README-TECH.md).
 - Le CLI ne contient aucun modèle. Ce qui se fait de façon sûre sans modèle (conversion,
   recherche, contrôle, mise en page) va dans le CLI ; le jugement et l'écriture restent à
   l'agent, guidés par les compétences.
+- Le CLI n'apporte que ce que l'agent ne sait pas faire seul : le savoir-faire des appels
+  d'offres (lecture et classement du DCE, cadre de réponse et couverture des exigences,
+  méthode, formulaires DC1, DC2, DC4). Produire ou remplir un Word, un Excel ou un
+  PowerPoint, l'agent le fait avec ses propres outils : une consigne dans un guide suffit, pas
+  de commande. Exceptions : les pages HTML de travail et la matrice de conformité, dont la
+  structure est imposée pour que l'utilisateur les lise sans suivre la conversation.
+  Avant d'ajouter une commande, demandez-vous si l'agent sait déjà le faire seul.
 - La méthode a une seule source : `plugin/skills/` et `plugin/references/`, plus les guides
   de `src/remporte/guides/`. Les archives par agent sont générées par `scripts/`, jamais
   modifiées à la main.
@@ -78,13 +88,11 @@ Le fonctionnement interne est décrit dans [README-TECH.md](README-TECH.md).
   dans le dépôt, y compris dans les tests. Les pièces d'essai sont fabriquées. Un test
   vérifie l'absence des noms de clients connus.
 
-**Textes**
+**Textes et documentation**
 
-- Tout ce que lit l'utilisateur ou l'agent (compétences, guides, gabarits, messages du CLI)
-  est en français, dans le vocabulaire des marchés publics : DCE, RC, mémoire technique,
-  bordereau de prix. Pas de jargon de développeur : l'agent reprend le registre de ses
-  consignes quand il parle à l'utilisateur.
-- Les compétences et les sous-agents ne renvoient vers aucune offre commerciale.
+- Les règles de documentation sont dans [AGENTS.md](AGENTS.md) : une seule maison par
+  information, doc mise à jour dans la même pull request que le code, traductions, versions
+  et liens, registre.
 
 **Commits et licence**
 
