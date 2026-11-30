@@ -5,11 +5,10 @@
 <a href="https://remporte.fr/modules-complementaires/?utm_source=github&utm_medium=remporte-md&utm_content=entete"><img src="https://img.shields.io/badge/Voir_les_modules-1d2b50?style=for-the-badge" alt="Voir les modules complémentaires"></a>
 </p>
 
-Remporte CLI est gratuit et le reste : il suffit pour préparer une réponse avec votre agent
-IA, seul, sur votre ordinateur. Pour les équipes qui répondent souvent, [Remporte, le
-logiciel de réponse aux appels
-d'offres](https://remporte.fr/outils/agent-ia/?utm_source=github&utm_medium=remporte-md&utm_content=intro), reprend tout ce que
-fait le CLI et garde les données de votre entreprise à jour d'un appel d'offres à l'autre.
+Pour aller plus loin dans l'automatisation de vos réponses aux appels d'offres, nous vous
+présentons l'offre [Remporte
+Entreprises](https://remporte.fr/outils/agent-ia/?utm_source=github&utm_medium=remporte-md&utm_content=intro) :
+un logiciel en ligne, intégré à vos agents IA favoris et à notre plateforme dédiée.
 
 ## Ce que le logiciel ajoute
 
@@ -60,7 +59,7 @@ s'active sur votre compte et ajoute ses fonctions à votre API.
 
 | Famille | Modules |
 |---|---|
-| **Chiffrage sur plan** | Électricité · Plomberie · Gros œuvre · Piscine · VRD |
+| **Chiffrage sur plan** | Gros œuvre · VRD · Plâtrerie et cloisons · Menuiseries · Peinture · Carrelage et revêtements de sols · Électricité · Plomberie · Chauffage, ventilation, climatisation · Piscine |
 | **Plans et 3D** | Plans depuis la maquette 3D · Plan 3D de l'ouvrage · Devis de pièces depuis la CAO |
 | **Supports de l'offre** | Présentation de l'offre · Vidéo · Cartes et plans annotés · Planning visuel |
 | **Industrie** | Matrice de conformité au CCTP · Fiches techniques sur mesure · Coût du cycle de vie · Plan qualité du marché |
@@ -81,7 +80,7 @@ Remporte](https://remporte.fr/modules-complementaires/?utm_source=github&utm_med
 | Contrôle des chiffrages face au DCE et à l'acte d'engagement | – | ✓ |
 | Travail en équipe, autorisations, agents autonomes | – | ✓ |
 | Modules par métier | – | ✓ |
-| Où sont vos données | sur votre ordinateur | serveurs en France |
+| Où sont vos données | sur votre ordinateur | serveurs en France, modèles d'IA en Europe |
 | Support | tickets GitHub | sous 24 h |
 | Licence | MIT, code ouvert | logiciel propriétaire |
 
