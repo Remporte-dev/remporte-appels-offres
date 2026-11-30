@@ -23,6 +23,24 @@ Les quatre sous-agents ne sont livrés que dans Claude Code. Ailleurs, l'agent c
 étapes à un sous-agent générique quand la plateforme en propose un, ou les fait lui-même
 dans le même ordre.
 
+## Installation par votre agent
+
+Cette section s'adresse à l'agent IA à qui l'utilisateur a demandé « Installe Remporte CLI en
+suivant ce guide ». Demandez l'accord de l'utilisateur avant chaque installation.
+
+1. **Le CLI.** Vérifiez `remporte --version`. S'il manque, lancez
+   `uv tool install --upgrade remporte` (ou `pipx install remporte`). Si `uv` manque aussi,
+   proposez son installation selon [sa documentation](https://docs.astral.sh/uv/getting-started/installation/).
+2. **Le plugin ou les compétences**, selon l'agent que vous êtes :
+   - Claude Code : `claude plugin marketplace add Remporte-dev/remporte-appels-offres`, puis
+     `claude plugin install remporte@remporte` ;
+   - Codex : `codex plugin marketplace add Remporte-dev/remporte-appels-offres`, puis
+     `codex plugin add remporte@remporte` ;
+   - autre agent : téléchargez son archive et suivez la [section 4](#4-les-autres-agents).
+3. **La suite.** Dites à l'utilisateur de rouvrir l'agent pour charger le plugin, puis de
+   demander « Mets Remporte en route » : la mise en route crée l'espace de travail, indexe
+   les documents de l'entreprise et construit la fiche entreprise.
+
 ## 1. Préparer le poste
 
 Installez votre agent et connectez-le à un modèle avec sa procédure officielle : Remporte ne
@@ -33,9 +51,11 @@ Installez [uv](https://docs.astral.sh/uv/getting-started/installation/) si néce
 le CLI :
 
 ```bash
-uv tool install --upgrade remporte
+uv tool install --upgrade remporte     # ou : pipx install remporte
 remporte --version
 ```
+
+Python 3.10 ou plus récent ; `uv` l'installe s'il manque.
 
 Le plugin et les compétences n'installent pas le CLI : il doit être présent dans
 l'environnement de l'agent.
@@ -82,6 +102,16 @@ non dans le terminal : `$remporte:repondre-ao` et `$remporte:init`.
 Dans l'application ChatGPT de bureau, le catalogue `.agents/plugins/marketplace.json` peut
 être choisi comme source locale dans l'annuaire des plugins, quand cette option est
 proposée.
+
+## Exemples de demandes
+
+Une fois le plugin installé, parlez à votre agent en français :
+
+- « Mets Remporte en route »
+- « Aide-moi à répondre à cet appel d'offres : ~/Téléchargements/DCE-voirie.zip »
+- « Je prends le lot 3 » ou « Reprends le dossier voirie »
+- « Vérifie que chaque exigence du cadre de réponse est traitée dans le mémoire »
+- « Remplis le DC1 et le DC2 pour ce marché »
 
 ## 4. Les autres agents
 

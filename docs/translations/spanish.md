@@ -1,23 +1,92 @@
-# Remporte CLI: responder a licitaciones públicas francesas con su agente de IA
+# Remporte CLI: ahorre tiempo en sus respuestas a licitaciones
 
 *Traducción al español del [README](../../README.md). La versión francesa es la de
 referencia. El método, las competencias y todos los documentos que produce la herramienta
 están en francés.*
 
-Remporte CLI ayuda a su agente de IA (Claude Code, Codex, Gemini CLI, Pi…) a preparar la
-oferta para un contrato público francés (*marché public*): lectura del pliego (*DCE*),
-elección de los lotes, análisis, decisión de licitar (go/no-go), precios, memoria técnica
-(*mémoire technique*), revisiones, control de coherencia y formularios oficiales de
-candidatura *DC1*, *DC2* y *DC4*. Gratuito, de código abierto, sin cuenta.
+Repositorio de skills (plugin o CLI local) que permite a su IA acompañarle en sus respuestas
+a licitaciones públicas francesas (*appels d'offres*).
 
-Usted entrega el *DCE* a su agente y le pide, en francés: « Aide-moi à répondre à cet appel
-d'offres » (ayúdame a responder a esta licitación). No hay ningún comando que escribir. El
-agente lee todos los documentos, sigue un método escrito por personas que responden a
-licitaciones, le pide que decida en los momentos importantes y produce una oferta que usted
-revisa antes de presentarla.
+Si utiliza una herramienta de IA generalista por sí sola para responder a sus licitaciones,
+es probable que se encuentre con varios problemas ligados a las limitaciones del ejercicio:
+el tamaño de los documentos, la exposición del contexto de su empresa, de sus herramientas,
+métodos y referencias internas, por citar solo algunos. Este repositorio pretende dar
+respuesta a estos problemas para las empresas que empiezan a responder a licitaciones y
+servir de base para proyectos más ambiciosos.
 
 Una herramienta de [Remporte](https://remporte.fr/outils/agent-ia/?utm_source=github&utm_medium=readme&utm_content=spanish),
 el software de respuesta a licitaciones.
+
+## ¿Cómo funciona en la práctica?
+
+1. **Descarga este plugin y lo conecta a su agente de IA.** Pídale que lo haga: todo está
+   documentado en este repositorio y pensado para instalarse con una sola petición.
+
+   > « Installe Remporte CLI en suivant https://github.com/Remporte-dev/remporte-appels-offres/blob/main/docs/integrations.md » (instala Remporte CLI siguiendo esta guía)
+
+2. **Pone en marcha la herramienta**, que crea su propia carpeta de trabajo en su ordenador:
+   « Mets Remporte en route » (pon Remporte en marcha). Ya puede empezar a usar Remporte CLI.
+3. **Para responder a una licitación, indíquele dónde está el pliego (*DCE*) en su
+   ordenador**, y responde: « Aide-moi à répondre à cet appel d'offres :
+   ~/Téléchargements/DCE-voirie.zip » (ayúdame a responder a esta licitación).
+
+Instalación manual, agente por agente: [guía de instalación](../integrations.md) (en francés).
+
+### Qué ocurre durante la instalación
+
+Su agente comprueba primero que puede ejecutar comandos y leer y escribir archivos. Después
+instala dos cosas, cada una con su consentimiento:
+
+- **la herramienta `remporte`**, un pequeño programa descargado de PyPI. Si falta `uv`, el
+  componente que la instala, el agente le propone instalarlo también: se instala en su
+  carpeta personal, sin derechos de administrador;
+- **el plugin de Remporte** en su agente: las skills que le dan el método de respuesta a
+  licitaciones y, en Claude Code, cuatro subagentes (lectura del *DCE*, redacción, revisión,
+  control de coherencia).
+
+Nada se ejecuta en segundo plano y no se crea ninguna cuenta: el plugin solo actúa cuando
+usted le pide algo. Después vuelve a abrir su agente para que cargue el plugin.
+
+### Qué ocurre durante la puesta en marcha
+
+« Mets Remporte en route »: el agente le acompaña paso a paso.
+
+1. **El espacio de trabajo.** Le pregunta dónde crearlo: `~/Remporte` por defecto, o una
+   carpeta compartida con su equipo (Drive, SharePoint). Crea en él dos carpetas:
+
+   ```
+   Remporte/
+     ressources/                sus documentos y la ficha de la empresa
+     DCEs/
+       2026-05-mairie-voirie/   una carpeta por licitación
+         dce/                   los documentos del pliego
+         analyse/               un análisis por lote elegido
+         reponse/               los documentos que hay que entregar
+   ```
+
+2. **Sus documentos.** Le pide que deposite en `ressources/` lo que sirve para responder:
+   referencias de contratos (cliente, importe, año, contacto), CV de las personas que
+   presenta, certificaciones, cualificaciones y seguros, memorias anteriores (mejor las
+   ganadoras), folleto, volumen de negocio y plantilla. Se leen Word, PDF, Excel y texto; los
+   PDF escaneados no.
+3. **El índice.** Indexa estos documentos para poder buscar en ellos y le dice cuántos
+   pasajes ha encontrado.
+4. **La ficha de la empresa.** La rellena a partir de sus documentos: razón social, número
+   SIRET, volumen de negocio de los tres últimos ejercicios, plantilla, referencias, CV,
+   certificaciones. Cada valor cita su documento de origen. Le muestra lo que ha encontrado y
+   lo que falta; usted dicta el resto o añade el documento. No inventa nada: un valor que
+   usted no da queda « à compléter » (por completar).
+
+Todos los agentes leen esta ficha antes de trabajar: alimenta los formularios *DC1* y *DC2*,
+el go/no-go y los medios humanos de la memoria. Así, cada nueva licitación encuentra sus
+pruebas sin que tenga que volver a darlas.
+
+**Aviso de confidencialidad.** Todo ocurre en su ordenador. No tenemos acceso a ninguno de
+sus datos: la herramienta no envía ninguna información a nuestros servidores. Solo su agente
+de IA transmite lo que lee a su proveedor de modelo, según las condiciones de su
+suscripción. La confianza no excluye el control: le invitamos a auditar este código antes de
+instalarlo. Detalles: [datos y confidencialidad](../../PRIVACY.md) (resumen en inglés al
+final).
 
 ---
 
@@ -97,59 +166,6 @@ empresa si se la proporciona.
 - **Contratos privados**: el análisis, el índice, la redacción y la revisión funcionan.
   *DC1*, *DC2* y *DC4* solo se aplican a la contratación pública.
 
-## Los documentos de su empresa
-
-```
-Remporte/
-  ressources/                sus referencias, CV, certificaciones, memorias anteriores
-                             y fiche-entreprise.md (ficha de la empresa)
-  DCEs/
-    2026-05-mairie-voirie/   una carpeta por licitación
-      dce/                   los documentos del pliego
-      analyse/               un análisis por lote elegido
-      reponse/               los documentos que hay que entregar
-```
-
-En el primer uso, el agente prepara este espacio, indexa sus documentos y construye la ficha
-de la empresa que leerán todos los agentes. Así, cada nueva licitación encuentra sus pruebas
-sin que tenga que volver a darlas.
-
-## Primeros pasos
-
-```bash
-uv tool install --upgrade remporte     # o: pipx install remporte
-```
-
-**Claude Code**, en una conversación:
-
-```
-/plugin marketplace add Remporte-dev/remporte-appels-offres
-/plugin install remporte@remporte
-```
-
-**Codex**, en el terminal:
-
-```bash
-codex plugin marketplace add Remporte-dev/remporte-appels-offres
-codex plugin add remporte@remporte
-```
-
-Después pida a su agente, en francés:
-
-- « Aide-moi à répondre à cet appel d'offres : ~/Téléchargements/DCE-voirie.zip » (ayúdame a
-  responder a esta licitación)
-- « Je prends le lot 3 » (me quedo con el lote 3) o « Reprends le dossier voirie » (retoma la
-  oferta de obras viales)
-- « Vérifie que chaque exigence du cadre de réponse est traitée dans le mémoire » (comprueba
-  que cada requisito del marco de respuesta está tratado en la memoria)
-- « Remplis le DC1 et le DC2 pour ce marché » (rellena el DC1 y el DC2 de este contrato)
-
-Gemini CLI, Hermes, OpenClaw, Pi, Muse, ChatGPT Work y cualquier agente capaz de ejecutar un
-comando: [guía de instalación por agente](../integrations.md) (en francés).
-
-Python 3.10 o posterior; `uv` lo instala si falta. Su agente necesita su propia suscripción
-o clave: Remporte CLI no la proporciona.
-
 ## Límites
 
 - Los PDF escaneados, sin texto, no se leen: el inventario los señala.
@@ -157,21 +173,6 @@ o clave: Remporte CLI no la proporciona.
   usted ya tiene.
 - Claude Code y Codex se comprueban en cada cambio en macOS, Linux y Windows. Los demás
   agentes reciben el mismo método, pero no todos se han probado en una sesión real.
-
-## Confidencialidad
-
-La herramienta trabaja con los archivos del entorno donde usted la ejecuta, en su ordenador o
-en la nube. No hace ninguna llamada de red y no envía nada a Remporte. Los documentos que lee
-su agente los procesa su proveedor de modelo, según sus condiciones.
-Detalles: [datos y confidencialidad](../../PRIVACY.md) (resumen en inglés al final).
-
-## Remporte, el software
-
-Remporte CLI es gratuito y lo seguirá siendo. Para los equipos que licitan a menudo,
-Remporte, el software en línea, añade lo que este repositorio no contiene: control de
-conformidad de los precios, base de precios con fuentes, documentos con el formato de su
-empresa y base de conocimiento compartida por el equipo. Presentación (en francés):
-[remporte.fr/outils/agent-ia](https://remporte.fr/outils/agent-ia/?utm_source=github&utm_medium=readme&utm_content=spanish-logiciel#aller-plus-loin).
 
 ## Documentación (en francés)
 
@@ -181,6 +182,7 @@ empresa y base de conocimiento compartida por el equipo. Presentación (en franc
 | [README-TECH.md](../../README-TECH.md) | funcionamiento interno, archivos escritos, seguridad, dependencias incluidas, publicación |
 | [docs/integrations.md](../integrations.md) | instalación y actualización, agente por agente |
 | [CONTRIBUTING.md](../../CONTRIBUTING.md) | colaboradores y normas de contribución |
+| [REMPORTE.md](../../REMPORTE.md) | lo que Remporte, el software en línea, añade al CLI, para los equipos que licitan a menudo |
 
 ## Licencia
 

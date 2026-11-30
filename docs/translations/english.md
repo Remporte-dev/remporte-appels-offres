@@ -1,21 +1,90 @@
-# Remporte CLI: answer French public tenders with your AI agent
+# Remporte CLI: save time on your answers to public tenders
 
 *English translation of the [README](../../README.md). The French version is the reference.
 The method, the skills and every document the tool produces are in French.*
 
-Remporte CLI helps your AI agent (Claude Code, Codex, Gemini CLI, Pi…) prepare a bid for a
-French public procurement contract (*marché public*): reading the tender documents (*DCE*),
-choosing the lots, analysis, go/no-go, pricing, technical proposal (*mémoire technique*),
-reviews, consistency check, and the official *DC1*, *DC2* and *DC4* application forms. Free,
-open source, no account needed.
+A repository of skills (plugin or local CLI) that lets your AI assist you with your answers
+to French public tenders (*appels d'offres*).
 
-You hand the *DCE* to your agent and ask, in French: « Aide-moi à répondre à cet appel
-d'offres » (help me answer this tender). There is no command to type. The agent reads every
-document, follows a method written by people who answer tenders, asks you to decide at the
-moments that matter, and produces a bid that you review before submitting it.
+If you use a general-purpose AI tool on its own to answer your tenders, you are likely to run
+into several problems tied to the constraints of the exercise: the size of the documents, and
+exposing your company context, your tools, methods and internal references, to name only a
+few. This repository aims to address these problems for companies starting to answer public
+tenders, and to serve as a base for more ambitious projects.
 
 A tool by [Remporte](https://remporte.fr/outils/agent-ia/?utm_source=github&utm_medium=readme&utm_content=english),
 the tender response software.
+
+## How does it work in practice?
+
+1. **You download this plugin and connect it to your AI agent.** Ask the agent to do it:
+   everything is documented in this repository and designed to be installed in a single
+   request.
+
+   > « Installe Remporte CLI en suivant https://github.com/Remporte-dev/remporte-appels-offres/blob/main/docs/integrations.md » (install Remporte CLI by following this guide)
+
+2. **You set the tool up**, and it creates its own working folder on your computer:
+   « Mets Remporte en route » (set Remporte up). You can then start using Remporte CLI.
+3. **To answer a tender, give it the location of the tender documents (*DCE*) on your
+   computer**, and it answers: « Aide-moi à répondre à cet appel d'offres :
+   ~/Téléchargements/DCE-voirie.zip » (help me answer this tender).
+
+Manual installation, agent by agent: [installation guide](../integrations.md) (in French).
+
+### What happens during installation
+
+Your agent first checks that it can run commands and read and write files. It then installs
+two things, each with your consent:
+
+- **the `remporte` tool**, a small program downloaded from PyPI. If `uv`, the component that
+  installs it, is missing, the agent offers to install it too: it goes into your home folder,
+  with no administrator rights;
+- **the Remporte plugin** in your agent: the skills that give it the tender response method
+  and, in Claude Code, four sub-agents (reading the *DCE*, drafting, review, consistency
+  check).
+
+Nothing runs in the background and no account is created: the plugin only acts when you ask
+it something. You then reopen your agent so that it loads the plugin.
+
+### What happens during setup
+
+« Mets Remporte en route »: the agent guides you one step at a time.
+
+1. **The workspace.** It asks where to create it: `~/Remporte` by default, or a folder shared
+   with your team (Drive, SharePoint). It creates two folders there:
+
+   ```
+   Remporte/
+     ressources/                your documents and the company profile
+     DCEs/
+       2026-05-mairie-voirie/   one folder per tender
+         dce/                   the tender documents
+         analyse/               one analysis per chosen lot
+         reponse/               the documents to submit
+   ```
+
+2. **Your documents.** It asks you to put in `ressources/` what you use to answer tenders:
+   references of past contracts (client, amount, year, contact), CVs of the people you put
+   forward, certifications, qualifications and insurance, past proposals (winning ones
+   preferably), brochure, turnover and headcount. Word, PDF, Excel and text are read; scanned
+   PDFs are not.
+3. **The index.** It indexes these documents so it can search them, and tells you how many
+   passages it found.
+4. **The company profile.** It fills it in from your documents: company name, SIRET number,
+   turnover for the last three years, headcount, references, CVs, certifications. Each value
+   cites its source document. It shows you what it found and what is missing; you dictate the
+   rest or add the document. It invents nothing: a value you do not give stays « à compléter »
+   (to be completed).
+
+Every agent reads this profile before working: it feeds the *DC1* and *DC2* forms, the
+go/no-go and the staffing part of the proposal. Each new tender then finds your evidence
+without you having to provide it again.
+
+**Privacy notice.** Everything happens on your computer. We have no access to any of your
+data: the tool sends no information to our servers. Only your AI agent sends what it reads
+to its model provider, under the terms of your subscription. Trust does not exclude
+verification: we invite you to audit this code before installing it. Details:
+[data and privacy](../../PRIVACY.md) (English summary at the end).
 
 ---
 
@@ -93,80 +162,12 @@ give it one.
 - **Private contracts**: analysis, outline, drafting and review work. *DC1*, *DC2* and *DC4*
   only apply to public procurement.
 
-## Your company documents
-
-```
-Remporte/
-  ressources/                your references, CVs, certifications, past proposals
-                             and fiche-entreprise.md (company profile)
-  DCEs/
-    2026-05-mairie-voirie/   one folder per tender
-      dce/                   the tender documents
-      analyse/               one analysis per chosen lot
-      reponse/               the documents to submit
-```
-
-On first use, the agent prepares this workspace, indexes your documents and builds the
-company profile that every agent reads. Each new tender then finds your evidence without
-you having to provide it again.
-
-## Getting started
-
-```bash
-uv tool install --upgrade remporte     # or: pipx install remporte
-```
-
-**Claude Code**, in a conversation:
-
-```
-/plugin marketplace add Remporte-dev/remporte-appels-offres
-/plugin install remporte@remporte
-```
-
-**Codex**, in the terminal:
-
-```bash
-codex plugin marketplace add Remporte-dev/remporte-appels-offres
-codex plugin add remporte@remporte
-```
-
-Then ask your agent, in French:
-
-- « Aide-moi à répondre à cet appel d'offres : ~/Téléchargements/DCE-voirie.zip » (help me
-  answer this tender)
-- « Je prends le lot 3 » (I'll take lot 3) or « Reprends le dossier voirie » (resume the road
-  works bid)
-- « Vérifie que chaque exigence du cadre de réponse est traitée dans le mémoire » (check that
-  every requirement of the response framework is covered in the proposal)
-- « Remplis le DC1 et le DC2 pour ce marché » (fill in the DC1 and DC2 for this contract)
-
-Gemini CLI, Hermes, OpenClaw, Pi, Muse, ChatGPT Work and any agent that can run a command:
-[installation guide per agent](../integrations.md) (in French).
-
-Python 3.10 or later; `uv` installs it if missing. Your agent needs its own subscription or
-key: Remporte CLI does not provide one.
-
 ## Limits
 
 - Scanned PDFs with no text are not read: the document list flags them.
 - Finding tenders is out of scope: the tool starts from the *DCE* you already have.
 - Claude Code and Codex are checked on every change on macOS, Linux and Windows. The other
   agents receive the same method but have not all been tried in a real session.
-
-## Privacy
-
-The tool works on the files of the environment where you run it, on your computer or in the
-cloud. It makes no network calls and sends nothing to Remporte. The documents your agent
-reads are processed by its model provider, under that provider's terms.
-Details: [data and privacy](../../PRIVACY.md) (English summary at the end).
-
-## Remporte, the software
-
-Remporte CLI is free and stays free. For teams that bid often, Remporte, the online
-software, adds what this repository does not contain: compliance checks on pricing, a
-sourced price database, documents in your company's format, a knowledge base shared by the
-team. Overview (in French):
-[remporte.fr/outils/agent-ia](https://remporte.fr/outils/agent-ia/?utm_source=github&utm_medium=readme&utm_content=english-logiciel#aller-plus-loin).
 
 ## Documentation (in French)
 
@@ -176,6 +177,7 @@ team. Overview (in French):
 | [README-TECH.md](../../README-TECH.md) | how the tool works, files written, security, bundled dependencies, releases |
 | [docs/integrations.md](../integrations.md) | installation and updates, agent by agent |
 | [CONTRIBUTING.md](../../CONTRIBUTING.md) | contributors and contribution rules |
+| [REMPORTE.md](../../REMPORTE.md) | what Remporte, the online software, adds to the CLI, for teams that bid often |
 
 ## Licence
 

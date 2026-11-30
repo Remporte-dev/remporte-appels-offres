@@ -1,4 +1,4 @@
-# Remporte CLI : répondre aux appels d'offres publics avec votre agent IA
+# Remporte CLI : gagnez du temps sur vos réponses à appels d'offres
 
 <p align="center"><img src="https://raw.githubusercontent.com/Remporte-dev/remporte-appels-offres/main/docs/remporte-cli.png" alt="Remporte CLI : le CLI appels d'offres pour votre agent IA, du DCE au mémoire technique, avec Claude Code, Codex ou Gemini CLI" width="100%"></p>
 
@@ -9,18 +9,88 @@
 
 **[English](https://github.com/Remporte-dev/remporte-appels-offres/blob/main/docs/translations/english.md)** · **[Español](https://github.com/Remporte-dev/remporte-appels-offres/blob/main/docs/translations/spanish.md)**
 
-Remporte CLI aide votre agent IA (Claude Code, Codex, Gemini CLI, Pi…) à préparer la réponse
-à un marché public français : lecture du DCE, choix des lots, analyse, go/no-go, chiffrage,
-mémoire technique, relectures, contrôle de cohérence, formulaires DC1, DC2 et DC4. Gratuit,
-open source, sans compte.
+Répertoire de skills (plugin ou CLI local) permettant à votre IA de vous accompagner dans vos
+réponses à appels d'offres.
 
-Vous donnez le DCE à votre agent et vous lui demandez, en français : « Aide-moi à répondre à
-cet appel d'offres ». Vous n'avez aucune commande à taper. L'agent lit toutes les pièces,
-suit une méthode écrite par des gens qui répondent à des appels d'offres, vous fait décider
-aux moments qui comptent et produit un dossier que vous relisez avant de le remettre.
+Si vous utilisez un outil IA généraliste seul pour répondre à vos appels d'offres, vous
+risquez de rencontrer plusieurs problématiques liées aux contraintes de l'exercice : la
+taille des documents, l'exposition de votre contexte entreprise, de vos outils, méthodes et
+références internes, pour n'en citer que quelques-unes. Ce répertoire vise à apporter une
+réponse à ces problèmes pour les entreprises qui se lancent dans la réponse aux appels
+d'offres, et à servir de base à des projets plus ambitieux.
 
 Un outil de [Remporte](https://remporte.fr/outils/agent-ia/?utm_source=github&utm_medium=readme&utm_content=entete),
 le logiciel de réponse aux appels d'offres.
+
+## Comment ça fonctionne concrètement ?
+
+1. **Vous téléchargez ce plugin et le connectez à votre agent IA.** Demandez-lui de le faire :
+   tout est documenté dans ce répertoire et pensé pour être installé en une demande.
+
+   > « Installe Remporte CLI en suivant https://github.com/Remporte-dev/remporte-appels-offres/blob/main/docs/integrations.md »
+
+2. **Vous instanciez l'outil**, qui crée son répertoire de travail dédié sur votre
+   ordinateur : « Mets Remporte en route ». Vous pouvez alors commencer à utiliser
+   Remporte CLI.
+3. **Pour répondre à un appel d'offres, donnez-lui la référence du DCE sur votre poste**, et
+   il y répond : « Aide-moi à répondre à cet appel d'offres : ~/Téléchargements/DCE-voirie.zip ».
+
+### Ce qui se passe à l'installation
+
+Votre agent vérifie d'abord qu'il peut lancer des commandes et lire et écrire des fichiers.
+Puis il installe deux choses, chacune après votre accord :
+
+- **l'outil `remporte`**, un petit programme téléchargé depuis PyPI. S'il manque `uv`, le
+  composant qui l'installe, l'agent vous le propose aussi : il s'installe dans votre dossier
+  personnel, sans droits administrateur ;
+- **le plugin Remporte** dans votre agent : les skills qui lui donnent la méthode de réponse
+  aux appels d'offres et, dans Claude Code, quatre sous-agents (lecture du DCE, rédaction,
+  relecture, contrôle de cohérence).
+
+Rien ne tourne en arrière-plan et aucun compte n'est créé : le plugin n'agit que lorsque vous
+lui demandez quelque chose. Vous rouvrez ensuite votre agent pour qu'il le charge.
+
+### Ce qui se passe à la mise en route
+
+« Mets Remporte en route » : l'agent vous accompagne une étape à la fois.
+
+1. **L'espace de travail.** Il vous demande où le créer : `~/Remporte` par défaut, ou un
+   dossier partagé avec votre équipe (Drive, SharePoint). Il y crée deux dossiers :
+
+   ```
+   Remporte/
+     ressources/                vos documents et la fiche entreprise
+     DCEs/
+       2026-05-mairie-voirie/   un dossier par appel d'offres
+         dce/                   les pièces du DCE
+         analyse/               une analyse par lot retenu
+         reponse/               les pièces à remettre
+   ```
+
+2. **Vos documents.** Il vous demande de déposer dans `ressources/` ce qui sert à répondre :
+   références de marchés (client, montant, année, contact), CV des personnes que vous mettez
+   en avant, certifications, qualifications et assurances, anciens mémoires (gagnés de
+   préférence), plaquette, chiffres d'affaires et effectifs. Word, PDF, Excel et texte sont
+   lus ; les PDF scannés ne le sont pas.
+3. **L'index.** Il indexe ces documents pour pouvoir y chercher, et vous dit combien de
+   passages il a trouvés.
+4. **La fiche entreprise.** Il la remplit à partir de vos documents : raison sociale, SIRET,
+   chiffres d'affaires des trois derniers exercices, effectifs, références, CV,
+   certifications. Chaque valeur cite son document source. Il vous montre ce qu'il a trouvé
+   et ce qui manque ; vous dictez le reste ou ajoutez le document. Il n'invente rien : une
+   valeur que vous ne donnez pas reste « à compléter ».
+
+Tous les agents lisent cette fiche avant de travailler : elle alimente les DC1 et DC2, le
+go/no-go et les moyens humains du mémoire. Chaque nouvel appel d'offres retrouve ainsi vos
+preuves sans que vous ayez à les redonner.
+
+Installation à la main, agent par agent : [guide d'installation](https://github.com/Remporte-dev/remporte-appels-offres/blob/main/docs/integrations.md).
+
+**Avis de confidentialité.** Tout se passe sur votre ordinateur. Nous n'avons accès à aucune
+de vos données : l'outil ne renvoie aucune information vers nos serveurs. Seul votre agent
+IA transmet ce qu'il lit à son fournisseur de modèle, selon les conditions de votre
+abonnement. La confiance n'excluant pas le contrôle, nous vous invitons à auditer ce code
+avant de l'installer pour vous en convaincre. Détails : [données et confidentialité](https://github.com/Remporte-dev/remporte-appels-offres/blob/main/PRIVACY.md).
 
 ---
 
@@ -99,77 +169,12 @@ votre entreprise si vous lui en donnez un.
 - **Marchés privés** : analyse, plan, rédaction et relecture fonctionnent. Les DC1, DC2 et
   DC4 ne concernent que la commande publique.
 
-## Vos documents d'entreprise
-
-```
-Remporte/
-  ressources/                vos références, CV, certifications, anciens mémoires
-                             et fiche-entreprise.md
-  DCEs/
-    2026-05-mairie-voirie/   un dossier par appel d'offres
-      dce/                   les pièces du DCE
-      analyse/               une analyse par lot retenu
-      reponse/               les pièces à remettre
-```
-
-À la première utilisation, l'agent prépare cet espace, indexe vos documents et construit la
-fiche entreprise que liront tous les agents. Chaque nouveau DCE retrouve ainsi vos preuves
-sans que vous ayez à les redonner.
-
-## Démarrer
-
-```bash
-uv tool install --upgrade remporte     # ou : pipx install remporte
-```
-
-**Claude Code**, dans une conversation :
-
-```
-/plugin marketplace add Remporte-dev/remporte-appels-offres
-/plugin install remporte@remporte
-```
-
-**Codex**, dans le terminal :
-
-```bash
-codex plugin marketplace add Remporte-dev/remporte-appels-offres
-codex plugin add remporte@remporte
-```
-
-Puis demandez à votre agent :
-
-- « Aide-moi à répondre à cet appel d'offres : ~/Téléchargements/DCE-voirie.zip »
-- « Je prends le lot 3 » ou « Reprends le dossier voirie »
-- « Vérifie que chaque exigence du cadre de réponse est traitée dans le mémoire »
-- « Remplis le DC1 et le DC2 pour ce marché »
-
-Gemini CLI, Hermes, OpenClaw, Pi, Muse, ChatGPT Work et tout agent qui sait lancer une
-commande : [guide d'installation par agent](https://github.com/Remporte-dev/remporte-appels-offres/blob/main/docs/integrations.md).
-
-Python 3.10 ou plus récent ; `uv` l'installe s'il manque. Votre agent doit avoir son propre
-abonnement ou sa clé : Remporte CLI n'en fournit pas.
-
 ## Limites
 
 - Les PDF scannés, sans texte, ne sont pas lus : l'inventaire les signale.
 - La recherche d'appels d'offres n'est pas couverte : l'outil part du DCE que vous avez déjà.
 - Claude Code et Codex sont vérifiés à chaque modification sur macOS, Linux et Windows. Les
   autres agents reçoivent la même méthode mais n'ont pas tous été essayés en session réelle.
-
-## Confidentialité
-
-L'outil travaille sur les fichiers de l'environnement où vous le lancez, sur votre poste ou
-dans le cloud. Il ne fait aucun appel réseau et n'envoie rien à Remporte. Les documents que
-lit votre agent sont traités par son fournisseur de modèle, selon ses conditions.
-Détails : [données et confidentialité](https://github.com/Remporte-dev/remporte-appels-offres/blob/main/PRIVACY.md).
-
-## Remporte, le logiciel
-
-Remporte CLI est gratuit et le reste. Pour les équipes qui répondent souvent, Remporte, le
-logiciel en ligne, ajoute ce que ce dépôt ne contient pas : contrôle de conformité des
-chiffrages, base de prix sourcée, documents au format de votre entreprise, base de
-connaissances partagée par l'équipe. Présentation :
-[remporte.fr/outils/agent-ia](https://remporte.fr/outils/agent-ia/?utm_source=github&utm_medium=readme&utm_content=logiciel#aller-plus-loin).
 
 ## Documentation
 
@@ -180,6 +185,7 @@ connaissances partagée par l'équipe. Présentation :
 | [docs/integrations.md](https://github.com/Remporte-dev/remporte-appels-offres/blob/main/docs/integrations.md) | celui qui installe | installation et mise à jour, agent par agent |
 | [PRIVACY.md](https://github.com/Remporte-dev/remporte-appels-offres/blob/main/PRIVACY.md) | votre DSI, votre direction | ce que deviennent vos données |
 | [CONTRIBUTING.md](https://github.com/Remporte-dev/remporte-appels-offres/blob/main/CONTRIBUTING.md) | celui qui veut contribuer | contributeurs et règles de contribution |
+| [REMPORTE.md](https://github.com/Remporte-dev/remporte-appels-offres/blob/main/REMPORTE.md) | les équipes qui répondent souvent | ce que Remporte, le logiciel, ajoute au CLI |
 | [AGENTS.md](https://github.com/Remporte-dev/remporte-appels-offres/blob/main/AGENTS.md) | les agents IA et les contributeurs qui modifient le dépôt | règles de documentation |
 | [English](https://github.com/Remporte-dev/remporte-appels-offres/blob/main/docs/translations/english.md), [Español](https://github.com/Remporte-dev/remporte-appels-offres/blob/main/docs/translations/spanish.md) | lecteurs non francophones | ce README traduit |
 

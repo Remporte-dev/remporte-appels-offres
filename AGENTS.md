@@ -14,10 +14,11 @@ l'agent de l'utilisateur pendant une réponse à appel d'offres, pas le dévelop
 
 | Document | Lecteur | Contient | Ne contient pas |
 |---|---|---|---|
-| `README.md` | l'utilisateur, responsable AO ou dirigeant | le fonctionnel : parcours, décisions de l'utilisateur, livrables, cas particuliers, démarrage court, limites, renvoi vers Remporte, le logiciel | commandes détaillées, fonctionnement interne, dépendances |
+| `README.md` | l'utilisateur, responsable AO ou dirigeant | le fonctionnel : à quoi sert l'outil, installation en une demande, ce qui se passe à l'installation et à la mise en route, avis de confidentialité, parcours, décisions de l'utilisateur, livrables, cas particuliers, limites | commandes d'installation (guide d'installation), commandes détaillées, fonctionnement interne, dépendances, offre commerciale |
+| `REMPORTE.md` | équipes qui répondent souvent | Remporte, le logiciel : ce qu'il ajoute au CLI, comparatif, essai | |
 | `TOOLS.md` | qui veut savoir ce que l'agent a sous la main | compétences, sous-agents, commandes et options, guides de méthode | installation, fonctionnement interne |
 | `README-TECH.md` | qui installe, audite ou modifie | fonctionnement interne, fichiers écrits, sécurité, dépendances et licences, archives, tests, publication | parcours utilisateur |
-| `docs/integrations.md` | qui installe | installation et mise à jour, agent par agent | construction des archives |
+| `docs/integrations.md` | qui installe, et l'agent à qui on demande d'installer | installation par l'agent, installation à la main agent par agent, exemples de demandes, mise à jour | construction des archives |
 | `docs/translations/` | lecteur non francophone | le README traduit : `english.md`, `spanish.md` | contenu absent du README français |
 | `PRIVACY.md` | DSI, direction | ce que deviennent les données | |
 | `CONTRIBUTING.md` | contributeur | contributeurs, règles de contribution | règles de documentation (ici) |
@@ -73,8 +74,11 @@ Ailleurs que dans sa maison, une information se résume en une ligne avec un lie
 
 ## 6. Offre commerciale
 
-- Remporte, le logiciel, n'apparaît que dans la section du README qui lui est consacrée, avec
-  un lien vers le site. La liste détaillée de ses fonctions vit sur le site, pas ici.
+- Remporte, le logiciel, est présenté dans `REMPORTE.md` et nulle part ailleurs dans le dépôt :
+  le README et les traductions y renvoient par une ligne. Ce fichier ne reprend que ce que la
+  page du site annonce, et chaque lien vers le site porte ses paramètres `utm`.
+- GitHub marque tous les liens d'un README en `nofollow` : inutile de chercher à les rendre
+  suivis par les moteurs depuis le dépôt.
 - Aucune compétence, aucun sous-agent, aucun guide ne renvoie vers une offre, un rendez-vous
   ou remporte.fr. Un test le vérifie pour `plugin/skills/` et `plugin/agents/`.
 
