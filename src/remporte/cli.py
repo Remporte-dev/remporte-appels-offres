@@ -43,6 +43,70 @@ def main(argv: list[str] | None = None) -> int:
 
 
 # ---------------------------------------------------------------------------
+# Parseur en français
+# ---------------------------------------------------------------------------
+
+# Messages d'argparse reconnus, sous leurs formes de Python 3.10 à 3.14. Un
+# message absent de cette liste reste tel qu'argparse l'a écrit.
+_TRADUCTIONS_ARGPARSE = (
+    (re.compile(r"the following arguments are required: (?P<noms>.+)"),
+     lambda m: ("arguments obligatoires manquants : " if "," in m["noms"]
+                else "argument obligatoire manquant : ") + m["noms"]),
+    (re.compile(r"argument (?P<arg>.+?): invalid choice: (?P<valeur>.+?)"
+                r"(?:, maybe you meant (?P<suggestion>.+?)\?)?"
+                r" \(choose from (?P<choix>.+)\)"),
+     lambda m: f"{m['arg']} : choix inconnu {m['valeur']}"
+               + (f" (vouliez-vous dire {m['suggestion']} ?)" if m["suggestion"] else "")
+               + f" ; choix possibles : {m['choix']}"),
+    (re.compile(r"unrecognized arguments: (?P<noms>.+)"),
+     lambda m: f"arguments non reconnus : {m['noms']}"),
+    (re.compile(r"argument (?P<arg>.+?): expected one argument"),
+     lambda m: f"{m['arg']} : une valeur est attendue"),
+    (re.compile(r"argument (?P<arg>.+?): invalid int value: (?P<valeur>.+)"),
+     lambda m: f"{m['arg']} : nombre entier attendu, reçu {m['valeur']}"),
+    (re.compile(r"ambiguous option: (?P<option>\S+) could match (?P<choix>.+)"),
+     lambda m: f"option ambiguë : {m['option']} peut désigner {m['choix']}"),
+)
+
+
+def _traduire_erreur_argparse(message: str) -> str:
+    for motif, traduction in _TRADUCTIONS_ARGPARSE:
+        correspondance = motif.fullmatch(message)
+        if correspondance:
+            return traduction(correspondance)
+    return message
+
+
+class _FormateurAide(argparse.HelpFormatter):
+    def add_usage(self, usage, actions, groups, prefix=None):
+        if prefix is None:
+            prefix = "Utilisation : "
+        super().add_usage(usage, actions, groups, prefix)
+
+
+class _Parseur(argparse.ArgumentParser):
+    """ArgumentParser dont l'aide et les refus sont en français.
+
+    Une saisie refusée sort en code 1 (erreur d'usage), jamais en 2 : le code 2
+    signifie « dossier de réponse introuvable » pour les commandes.
+    """
+
+    def __init__(self, *args, **kwargs):
+        kwargs.setdefault("formatter_class", _FormateurAide)
+        super().__init__(*args, **kwargs)
+        self._positionals.title = "arguments"
+        self._optionals.title = "options"
+        for action in self._actions:
+            if isinstance(action, argparse._HelpAction):
+                action.help = "afficher cette aide et quitter"
+
+    def error(self, message):
+        self.print_usage(sys.stderr)
+        self.exit(1, f"Erreur : {self.prog} : {_traduire_erreur_argparse(message)}\n"
+                     f"Aide : {self.prog} -h\n")
+
+
+# ---------------------------------------------------------------------------
 # Construction du parseur
 # ---------------------------------------------------------------------------
 
@@ -59,13 +123,14 @@ def _construire_parser() -> argparse.ArgumentParser:
              "répertoire courant)",
     )
 
-    parser = argparse.ArgumentParser(
+    parser = _Parseur(
         prog="remporte",
         description="Répondre à un appel d'offres publics avec votre agent IA : "
                     "lecture du DCE, analyse, plan, rédaction, export.",
     )
     parser.add_argument("--version", action="version",
-                        version=f"remporte {__version__}")
+                        version=f"remporte {__version__}",
+                        help="afficher la version et quitter")
     sous = parser.add_subparsers(dest="commande", metavar="commande")
 
     p = sous.add_parser(

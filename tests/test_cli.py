@@ -332,3 +332,56 @@ def test_init_forcer_annonce_les_pieces_retirees(tmp_path: Path, capsys):
     sortie = capsys.readouterr().out
     assert "Pièces retirées" in sortie
     assert "annexe-ancienne.txt" in sortie
+
+
+# ---------------------------------------------------------------------------
+# aide et refus de saisie en français, code 1 (jamais le 2 du dossier introuvable)
+
+MESSAGES_ARGPARSE_ANGLAIS = (
+    "usage:", "error:", "positional arguments", "show this help",
+    "show program's version", "invalid choice", "arguments are required",
+    "unrecognized arguments", "expected one argument", "invalid int value",
+)
+
+
+def _sans_anglais(texte: str) -> None:
+    for message in MESSAGES_ARGPARSE_ANGLAIS:
+        assert message not in texte, message
+
+
+@pytest.mark.parametrize("commande", [[], ["lire"], ["lots", "choisir"]],
+                         ids=["remporte", "lire", "lots choisir"])
+def test_aide_en_francais(capsys, commande):
+    with pytest.raises(SystemExit) as sortie:
+        main([*commande, "-h"])
+    assert sortie.value.code == 0
+    aide = capsys.readouterr().out
+    assert aide.startswith("Utilisation : remporte")
+    assert "afficher cette aide et quitter" in aide
+    _sans_anglais(aide)
+
+
+@pytest.mark.parametrize("commande,attendu", [
+    (["inconnue"], "commande : choix inconnu 'inconnue'"),
+    (["lire"], "argument obligatoire manquant : FRAGMENT"),
+    (["lire", "RC", "--page", "deux"], "--page : nombre entier attendu, reçu 'deux'"),
+    (["lire", "RC", "--page"], "--page : une valeur est attendue"),
+    (["etat", "--inconnue"], "arguments non reconnus : --inconnue"),
+    (["lots", "rien"], "action : choix inconnu 'rien'"),
+], ids=["commande inconnue", "argument manquant", "entier invalide",
+        "valeur manquante", "option inconnue", "action inconnue"])
+def test_saisie_refusee_en_francais_avec_le_code_1(capsys, commande, attendu):
+    with pytest.raises(SystemExit) as sortie:
+        main(commande)
+    assert sortie.value.code == 1
+    erreur = capsys.readouterr().err
+    assert attendu in erreur
+    assert "Erreur : remporte" in erreur
+    assert "Utilisation : remporte" in erreur
+    _sans_anglais(erreur)
+
+
+def test_message_argparse_inconnu_garde_tel_quel():
+    from remporte.cli import _traduire_erreur_argparse
+
+    assert _traduire_erreur_argparse("message futur") == "message futur"
