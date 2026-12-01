@@ -3,11 +3,6 @@
 Les tarifs et anciens bordereaux vivent dans `ressources/prix/` d'un espace de
 travail ; le CLI les importe dans `ressources/.index/prix.sqlite` et y cherche
 des prix avec leur source.
-
-Le module `src/remporte/prix.py` et la sous-commande `prix` n'existent pas
-encore : chaque test échoue aujourd'hui sur la sortie d'argparse (commande
-inconnue → SystemExit 2), sauf ceux qui ne touchent que des commandes déjà
-présentes.
 """
 
 from __future__ import annotations
