@@ -932,6 +932,16 @@ def test_prix_hors_poste_est_une_alerte(copie: Path, pret: Path, capsys):
     assert codes(donnees) == ["valeurs_non_calculees", "prix_hors_poste"]
 
 
+
+def test_texte_de_la_trame_dans_la_colonne_prix_n_est_pas_un_prix(copie: Path, pret: Path,
+                                                                  capsys):
+    """« EN EUROS » écrit par l'acheteur sous l'en-tête, dans la colonne du prix
+    (constaté sur une vraie DPGF) : ce n'est pas un prix hors poste."""
+    modifier(copie, E4="EN EUROS")
+    code, donnees = verifier(capsys, pret, copie)
+    assert code == 0, donnees
+    assert "prix_hors_poste" not in codes(donnees)
+
 def test_hors_dossier_de_remise_est_une_alerte(pret: Path, capsys):
     """Condition 5 : copie fidèle mais posée directement sous reponse/, hors du
     dossier de remise du lot : alerte qui nomme ce dossier, code 0 ; le chemin

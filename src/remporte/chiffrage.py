@@ -1746,7 +1746,9 @@ def _comparer(dossier: Path, lot: str, source: Path, nom: str, postes: dict, con
                          if c["ligne"] - 1 < len(lignes)]
         for r in candidats:
             colonne = f.colonnes["prix_unitaire"]
-            if _remplie(_cellule(lignes, r, colonne), _cellule(formules_onglet, r, colonne)):
+            valeur, formule = _cellule(lignes, r, colonne), _cellule(formules_onglet, r, colonne)
+            # Un texte de la trame (« EN EUROS » sous l'en-tête) n'est pas un prix.
+            if _est_formule(formule) or prix.lire_montant(valeur) is not None:
                 constat("alerte", "prix_hors_poste", None,
                         f"Ligne {r + 1} : un prix est écrit hors d'un poste (« "
                         f"{prix._texte(_cellule(lignes, r, f.colonnes['designation']))} »).")
