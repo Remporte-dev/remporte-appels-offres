@@ -233,7 +233,7 @@ Une fois le plugin installé, parlez à votre agent en français :
 
 ## 5. Mettre à jour
 
-Les commandes de mise à jour se lancent dans le terminal.
+Les commandes de mise à jour se lancent dans le terminal. Quand le plugin est plus récent que l'outil, votre agent vous propose lui-même la mise à jour de l'outil avant de continuer.
 
 ### Le CLI
 

@@ -19,6 +19,8 @@ prévues pour le candidat sont remplies, le contenu vient du mémoire et de la
 base. Relis le fichier case par case avant de le déclarer prêt. Bordereau de
 prix : skill `remporte:chiffrage`.
 
+Avant la première commande, lance `remporte --version` : il faut Remporte CLI 1.0.3 ou plus récent. S'il manque, propose la mise en route de Remporte et attends la fin de l'installation. S'il est plus ancien, propose `uv tool install --upgrade remporte`, attends l'accord de l'utilisateur, puis reprends.
+
 Exécute les commandes depuis le dossier de réponse (celui qui contient `.remporte/`).
 Depuis un autre dossier, utilise `--dossier "<chemin>"` seulement si l'aide de la commande
 propose cette option ; `remporte guide <étape>` ne la prend pas. Pas encore de dossier : demande à l'utilisateur de fournir le DCE.
