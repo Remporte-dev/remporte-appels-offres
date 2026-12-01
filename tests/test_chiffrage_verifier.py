@@ -244,7 +244,7 @@ def appeler(capsys, dossier: Path, fichier, *options: str, lot: str | None = "02
     argv = ["chiffrage", "verifier"]
     if lot is not None:
         argv += ["--lot", lot]
-    argv += [str(fichier), "--dossier", str(dossier)] + (["--json"] if en_json else [])
+    argv += [str(fichier), *options, "--dossier", str(dossier)] + (["--json"] if en_json else [])
     code = main(argv)
     brut = capsys.readouterr()
     assert "Traceback" not in brut.out + brut.err
@@ -604,7 +604,8 @@ def test_sortie_texte_sans_aucun_ecart(calculee: Path, pret: Path, capsys):
 
 
 def test_copie_enregistree_par_un_tableur_n_a_plus_de_valeurs_non_calculees(calculee: Path,
-                                                                           pret: Path, capsys):
+                                                                           pret: Path, copie: Path,
+                                                                           capsys):
     """Toutes les formules ont une valeur enregistrée : aucun constat, le total
     affiché est lu ; une seule formule de montant sans valeur suffit à l'alerte."""
     code, donnees = verifier(capsys, pret, calculee)
