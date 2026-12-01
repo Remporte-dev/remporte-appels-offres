@@ -114,3 +114,86 @@ def test_quantite_tarifee_illisible_ignoree(tmp_path, monkeypatch, capsys):
     assert code == 0, sortie
     assert sortie["importes"] == 5
     assert sortie["ignorees"]["motifs"].get("quantité tarifée illisible") == 1
+
+
+def _grille_fabricant(chemin, lignes):
+    """Grille fabricant minimale : REFCIALE, LIBELLE40, TARIF (texte), QT, UB."""
+    classeur = Workbook()
+    feuille = classeur.active
+    feuille.title = "B01_COMMERCE"
+    feuille.append(["REFCIALE", "LIBELLE40", "TARIF", "QT", "UB"])
+    for ligne in lignes:
+        feuille.append(list(ligne))
+    chemin.parent.mkdir(parents=True, exist_ok=True)
+    classeur.save(chemin)
+
+
+def _correspondance_grille(chemin):
+    chemin.write_text(json.dumps({
+        "prix_ht": True, "nature": "achat_fourniture", "fournisseur": "Fabricant Fictif",
+        "feuilles": [{"onglet": "B01_COMMERCE", "ligne_entete": 1, "colonnes": {
+            "designation": "B", "prix": "C", "reference": "A", "unite": "E",
+            "quantite_tarifee": "D"}}],
+    }), encoding="utf-8")
+    return chemin
+
+
+def _importer_grille(tmp_path, monkeypatch, capsys, nom, lignes):
+    racine = _espace(tmp_path, monkeypatch)
+    fichier = racine / "ressources" / "prix" / nom
+    _grille_fabricant(fichier, lignes)
+    correspondance = _correspondance_grille(tmp_path / "correspondance.json")
+    code, sortie = _json(capsys, ["prix", "importer", str(fichier),
+                                  "--correspondance", str(correspondance), "--json"])
+    assert code == 0, sortie
+    return sortie
+
+
+def test_import_codes_unite_paquet_sachet_paire(tmp_path, monkeypatch, capsys):
+    """PKI, PKN, PAR, PK et SACHET s'importent au lieu d'être refusés « unité inconnue »."""
+    sortie = _importer_grille(tmp_path, monkeypatch, capsys, "tarif-unites.xlsx", [
+        ["X400", "Doigts de gaine fictifs", "12,30", "1", "PKI"],
+        ["X401", "Boîtier fictif", "8,90", "1", "PKN"],
+        ["X402", "Goupille fictive", "0,55", "1", "PAR"],
+        ["X403", "Cheville fictive", "6,10", "1", "PK"],
+        ["X404", "Vis fictive", "2,40", "1", "SACHET"],
+    ])
+    assert sortie["importes"] == 5
+    assert sortie["ignorees"]["total"] == 0
+    for texte, unite, origine in [
+        ("doigts", "paquet", "PKI"), ("boîtier", "paquet", "PKN"),
+        ("goupille", "paire", "PAR"), ("cheville", "paquet", "PK"),
+        ("vis", "sachet", "SACHET"),
+    ]:
+        code, sortie = _json(capsys, ["prix", "chercher", texte, "--json"])
+        assert code == 0
+        resultat, = sortie["resultats"]
+        assert (resultat["unite"], resultat["unite_origine"],
+                resultat["quantite_tarifee"]) == (unite, origine, 1)
+    # le filtre --unite accepte les formes nouvelles
+    code, sortie = _json(capsys, ["prix", "chercher", "vis", "--unite", "sachets", "--json"])
+    assert [r["reference"] for r in sortie["resultats"]] == ["X404"]
+    code, sortie = _json(capsys, ["prix", "chercher", "goupille", "--unite", "par", "--json"])
+    assert [r["reference"] for r in sortie["resultats"]] == ["X402"]
+
+
+def test_lot_tarifie_a_la_piece_format_fabricant(tmp_path, monkeypatch, capsys):
+    """QT à 1 et code d'unité : un « lot de 50 » devient un prix à la pièce ;
+    une ligne déjà tarifiée pour 10 ne bouge pas."""
+    sortie = _importer_grille(tmp_path, monkeypatch, capsys, "tarif-lots.xlsx", [
+        ["X500", "Interrupteur va-et-vient blanc lot de 50", "370,91", "1", "U"],
+        ["X501", "Boîte de 100 dominos", "12,00", "1", "PK"],
+        ["X502", "Contacteur lot de 50", "60,00", "10", "PKN"],
+    ])
+    assert sortie["importes"] == 3
+    for texte, attendu in [
+        ("interrupteur", ("u", "U", 50, 370.91, 7.4182)),
+        ("dominos", ("u", "PK", 100, 12.0, 0.12)),
+        ("contacteur", ("paquet", "PKN", 10, 60.0, 6.0)),
+    ]:
+        code, sortie = _json(capsys, ["prix", "chercher", texte, "--json"])
+        assert code == 0
+        resultat, = sortie["resultats"]
+        assert (resultat["unite"], resultat["unite_origine"],
+                resultat["quantite_tarifee"], resultat["prix_ht"],
+                resultat["prix_unitaire_ht"]) == attendu

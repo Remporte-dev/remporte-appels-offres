@@ -142,6 +142,39 @@ def test_normaliser_unite_inconnue(texte):
     assert normaliser_unite(texte) is None
 
 
+@pytest.mark.parametrize(
+    "texte, unite",
+    [
+        ("PKI", "paquet"), ("PKN", "paquet"), ("PK", "paquet"), ("pqt", "paquet"),
+        ("paquet", "paquet"), ("PAQUETS", "paquet"), ("pack", "paquet"),
+        ("PACKS", "paquet"),
+        ("sachet", "sachet"), ("Sachets", "sachet"),
+        ("PAR", "paire"), ("par", "paire"),
+    ],
+)
+def test_normaliser_unite_paquet_sachet_paire(texte: str, unite: str):
+    """Codes d'unité des tarifs de fabricants : paquet, sachet, et « par » pour la paire."""
+    from remporte.prix import normaliser_unite
+
+    assert normaliser_unite(texte) == (unite, 1.0)
+
+
+@pytest.mark.parametrize(
+    "texte, unite, quantite",
+    [
+        ("10 PK", "paquet", 10.0),
+        ("100 sachet", "sachet", 100.0),
+        ("2 par", "paire", 2.0),
+        ("par paire", "paire", 1.0),  # le préfixe « par » reste retiré
+    ],
+)
+def test_normaliser_unite_paquet_sachet_paire_quantite(texte: str, unite: str,
+                                                        quantite: float):
+    from remporte.prix import normaliser_unite
+
+    assert normaliser_unite(texte) == (unite, quantite)
+
+
 # ---------------------------------------------------------------------------
 # 2. lire_montant
 # ---------------------------------------------------------------------------
@@ -496,3 +529,59 @@ def test_prix_apercu_sortie_texte(espace_prix: Path, capsys):
     assert "3" in texte  # la ligne d'en-tête probable
     assert "4" in texte and "5" in texte  # les numéros de ligne de l'aperçu
     assert "Traceback" not in texte
+
+
+# ---------------------------------------------------------------------------
+# 12. Formes indexées : la section seule s'ajoute à la forme complète
+# ---------------------------------------------------------------------------
+
+@pytest.mark.parametrize(
+    "texte, attendu",
+    [
+        ("3G1,5", "3g1v5 1v5"),
+        ("Câble U1000 R2V 3G1,5", "3g1v5 1v5"),
+        ("4G25", "4g25 25"),
+        ("3G2,0", "3g2 2"),
+        ("Câble 3G2,5 et gaine 3x2.5", "3g2v5 2v5"),  # deux motifs, sans doublon
+        ("4G25 ou 5G1,50", "4g25 25 5g1v5 1v5"),  # ordre conservé
+        ("Câble H07V-U 1,5 mm²", ""),
+    ],
+)
+def test_formes_indexees_ajoutent_la_section(texte: str, attendu: str):
+    """La table de recherche reçoit la forme complète puis la section seule de chaque
+    conducteur : « 1,5 » doit retrouver « 3G1,5 » alors que sa désignation ne
+    contient que les jetons « 3g1 » et « 5 ». `formes_normalisees` ne change pas."""
+    from remporte.prix import _formes_indexees, formes_normalisees
+
+    assert _formes_indexees(texte) == attendu
+    # la forme complète reste indexée, aux côtés de la section
+    assert set(formes_normalisees(texte).split()) <= set(_formes_indexees(texte).split())
+
+
+# ---------------------------------------------------------------------------
+# 13. Requête FTS de la base des prix
+# ---------------------------------------------------------------------------
+
+@pytest.mark.parametrize(
+    "texte, attendu",
+    [
+        ("H07V-U", '"h07v u"'),  # phrase : les deux câbles H07V ne se confondent plus
+        ("U1000-R2V", '"u1000 r2v"'),
+        ("1,5", '"1 5" OR "1v5"'),
+        ("2.5", '"2 5" OR "2v5"'),
+        ("3G1,5", '"3g1v5"'),  # conducteur : la forme normalisée seule
+        ("3x2.5 mm²", '"3g2v5"'),  # « mm² » fait partie du motif conducteur
+        ("câble 3x2,5", '"câble" OR "3g2v5"'),  # inchangé
+        ("câble H07V-U 1,5", '"câble" OR "h07v u" OR "1 5" OR "1v5"'),
+        ("prise 16 A", '"prise" OR "16"'),  # un mot d'un caractère reste ignoré
+        ("a 1", ""),
+    ],
+)
+def test_requete_prix(texte: str, attendu: str):
+    """`prix chercher` construit sa requête lui-même ; `recherche._requete_fts`
+    (utilisé ailleurs) ne change pas."""
+    from remporte import recherche
+    from remporte.prix import _requete_prix
+
+    assert _requete_prix(texte) == attendu
+    assert recherche._requete_fts("H07V-U") == '"H07V"'

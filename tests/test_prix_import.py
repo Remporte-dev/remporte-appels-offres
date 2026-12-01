@@ -800,3 +800,143 @@ def test_sorties_texte(espace, capsys):
     assert "Traceback" not in out
     assert "tarif-exemple.xlsx" in out
     assert "ligne" in out
+
+
+# ---------------------------------------------------------------------------
+# 20. Lot tarifié à la pièce
+# ---------------------------------------------------------------------------
+
+def test_lot_de_50_tarifie_a_la_piece(espace, capsys):
+    """« lot de 50 » en U, sans quantité tarifée : prix à la pièce,
+    cellule d'origine gardée."""
+    tarif = deposer_tarif(espace, nom="tarif-lot.xlsx", lignes=[
+        ["INT50", "Appareillage", "Interrupteur va-et-vient blanc lot de 50", "U", 370.91],
+    ])
+    corr = fabriquer_correspondance(espace / "corr.json")
+    assert importer_tarif_base(capsys, tarif, corr)["importes"] == 1
+    code, donnees = run_json(capsys, "prix", "chercher", "interrupteur", "--json")
+    assert code == 0
+    resultat, = donnees["resultats"]
+    assert resultat["unite"] == "u"
+    assert resultat["unite_origine"] == "U"
+    assert resultat["quantite_tarifee"] == 50
+    assert resultat["prix_ht"] == 370.91
+    assert resultat["prix_unitaire_ht"] == 7.4182
+    code, donnees = run_json(capsys, "prix", "chercher", "interrupteur",
+                             "--unite", "u", "--json")
+    assert [r["reference"] for r in donnees["resultats"]] == ["INT50"]
+
+
+def test_boite_de_100_en_paquet_tarifee_a_la_piece(espace, capsys):
+    """« boîte de 100 » en PK : unité u, quantité 100, prix à la pièce."""
+    tarif = deposer_tarif(espace, nom="tarif-boite.xlsx", lignes=[
+        ["DOM100", "Appareillage", "Boîte de 100 dominos", "PK", 12],
+    ])
+    corr = fabriquer_correspondance(espace / "corr.json")
+    assert importer_tarif_base(capsys, tarif, corr)["importes"] == 1
+    code, donnees = run_json(capsys, "prix", "chercher", "dominos", "--json")
+    assert code == 0
+    resultat, = donnees["resultats"]
+    assert resultat["unite"] == "u"
+    assert resultat["unite_origine"] == "PK"
+    assert resultat["quantite_tarifee"] == 100
+    assert resultat["prix_ht"] == 12
+    assert resultat["prix_unitaire_ht"] == 0.12
+
+
+def test_lot_avec_quantite_tarifee_inchange(espace, capsys):
+    """Une quantité déjà donnée (colonne QT, ou portée par l'unité) : rien ne change."""
+    tarif = deposer_tarif(espace, nom="tarif-lot-qt.xlsx", lignes=[
+        ["CTC10", "Appareillage", "Contacteur lot de 50", "PK", 60, 10],
+        ["CTC11", "Appareillage", "Contacteur lot de 50", "10 PK", 60, None],
+    ], entete=(*ENTETE_BASE, "QT"))
+    corr = fabriquer_correspondance(espace / "corr.json", correspondance_base(
+        colonnes={"designation": "C", "prix": "E", "reference": "A", "unite": "D",
+                  "famille": "B", "quantite_tarifee": "F"}))
+    assert importer_tarif_base(capsys, tarif, corr)["importes"] == 2
+    code, donnees = run_json(capsys, "prix", "chercher", "contacteur", "--json")
+    assert code == 0
+    assert [(r["unite"], r["quantite_tarifee"], r["prix_ht"], r["prix_unitaire_ht"])
+            for r in donnees["resultats"]] == [("paquet", 10, 60, 6.0)] * 2
+    assert sorted(r["unite_origine"] for r in donnees["resultats"]) == ["10 PK", "PK"]
+
+
+def test_lot_de_1_et_sans_de_inchanges(espace, capsys):
+    """« lot de 1 » et « Boite 100 … » sans « de » : rien ne change."""
+    tarif = deposer_tarif(espace, nom="tarif-lot-1.xlsx", lignes=[
+        ["EMB1", "Appareillage", "Lot de 1 embout", "LOT", 3.1],
+        ["JBL100", "Appareillage", "Boite 100 jbolts", "PK", 9],
+    ])
+    corr = fabriquer_correspondance(espace / "corr.json")
+    assert importer_tarif_base(capsys, tarif, corr)["importes"] == 2
+    code, donnees = run_json(capsys, "prix", "chercher", "embout jbolts", "--json")
+    assert code == 0
+    par_reference = {r["reference"]: r for r in donnees["resultats"]}
+    assert {ref: (r["unite"], r["quantite_tarifee"], r["prix_unitaire_ht"])
+            for ref, r in par_reference.items()} == {
+        "EMB1": ("lot", 1, 3.1), "JBL100": ("paquet", 1, 9.0)}
+
+
+
+def test_lot_note_x50_en_fin_de_designation(espace, capsys):
+    """« … 16A x50 » en `U` : un lot de 50 ; « goulotte 100x50 » et le calibre « x160 »
+    restent à la pièce."""
+    tarif = deposer_tarif(espace, nom="tarif-x50.xlsx", lignes=[
+        ["PC50", "Appareillage", "Prise double 2P+T 16A x50", "U", 1232.96],
+        ["GOU", "Goulottes", "Goulotte 100x50", "U", 12.5],
+        ["CAB", "Appareillage", "Prise 2P+T x 2", "U", 8.0],
+        ["ROT", "Appareillage", "Commande rotative x160", "U", 165.59],
+    ])
+    corr = fabriquer_correspondance(espace / "corr.json")
+    assert importer_tarif_base(capsys, tarif, corr)["importes"] == 4
+    code, donnees = run_json(capsys, "prix", "chercher", "prise goulotte rotative", "--json")
+    assert code == 0
+    assert {r["reference"]: (r["unite"], r["quantite_tarifee"], r["prix_unitaire_ht"])
+            for r in donnees["resultats"]} == {
+        "PC50": ("u", 50, 24.6592), "GOU": ("u", 1, 12.5), "CAB": ("u", 1, 8.0),
+        "ROT": ("u", 1, 165.59)}
+
+# ---------------------------------------------------------------------------
+# 21. Recherche : références à tiret et sections seules
+# ---------------------------------------------------------------------------
+
+LIGNES_CONDUCTEURS = [
+    ["H07VU15", "Câbles", "Câble H07V-U 1,5 mm²", "m", 1.1],
+    ["H07VR15", "Câbles", "Câble H07V-R 1,5 mm²", "m", 1.05],
+    ["U1000R2V3G15", "Câbles", "Câble U1000 R2V 3G1,5", "m", 2.4],
+    ["U1000R2V3G25", "Câbles", "Câble U1000 R2V 3G2,5", "m", 3.1],
+]
+
+
+def importer_conducteurs(espace, capsys) -> list[str]:
+    """Importe les câbles fictifs ci-dessus et rend leurs désignations."""
+    tarif = deposer_tarif(espace, nom="tarif-conducteurs.xlsx", lignes=LIGNES_CONDUCTEURS)
+    corr = fabriquer_correspondance(espace / "corr.json")
+    assert importer_tarif_base(capsys, tarif, corr)["importes"] == len(LIGNES_CONDUCTEURS)
+    return [ligne[2] for ligne in LIGNES_CONDUCTEURS]
+
+
+def test_chercher_reference_a_tiret(espace, capsys):
+    """« H07V-U » cherche la phrase « h07v u » : le H07V-R ne remonte plus."""
+    designations = importer_conducteurs(espace, capsys)
+    code, donnees = run_json(capsys, "prix", "chercher", "H07V-U", "--json")
+    assert code == 0
+    assert [r["designation"] for r in donnees["resultats"]] == [designations[0]]
+    code, donnees = run_json(capsys, "prix", "chercher", "h07v-r", "--json")
+    assert [r["designation"] for r in donnees["resultats"]] == [designations[1]]
+    # « U1000-R2V » : phrase des deux parties
+    code, donnees = run_json(capsys, "prix", "chercher", "U1000-R2V", "--json")
+    assert {r["designation"] for r in donnees["resultats"]} == set(designations[2:])
+
+
+def test_chercher_section_seule(espace, capsys):
+    """« 1,5 » rend les trois câbles en 1,5 mm², le 3G1,5 par sa section indexée ;
+    « 3G1,5 » rend le U1000 R2V 3G1,5 en tête."""
+    designations = importer_conducteurs(espace, capsys)
+    code, donnees = run_json(capsys, "prix", "chercher", "1,5", "--json")
+    assert code == 0
+    assert {r["designation"] for r in donnees["resultats"]} == set(designations[:3])
+    code, donnees = run_json(capsys, "prix", "chercher", "2.5", "--json")
+    assert {r["designation"] for r in donnees["resultats"]} == {designations[3]}
+    code, donnees = run_json(capsys, "prix", "chercher", "3G1,5", "--json")
+    assert [r["designation"] for r in donnees["resultats"]] == [designations[2]]
