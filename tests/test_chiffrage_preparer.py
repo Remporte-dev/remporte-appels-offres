@@ -368,7 +368,8 @@ def test_bordereau_hors_du_dossier_de_reponse(reponse: Path, tmp_path: Path, cap
             erreur="Le bordereau doit être une pièce du dossier de réponse (dce/ ou reponse/).")
 
 
-def test_bordereau_xls_demande_la_conversion(reponse: Path, capsys):
+def test_bordereau_xls_demande_la_conversion(reponse: Path, capsys, monkeypatch):
+    monkeypatch.setattr("remporte.conversion._trouver_soffice", lambda: "/usr/bin/soffice")
     ancien = reponse / "dce" / "DPGF lot 02.xls"
     shutil.copy(chemin_fixture("dpgf-exemple.xls"), ancien)
     message = refuser(capsys, reponse, bordereau=ancien)

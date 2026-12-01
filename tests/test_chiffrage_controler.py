@@ -80,14 +80,16 @@ LIBELLES = {"taux_horaire_ht": "Taux horaire HT (€) facturé",
             "remise_pct": "Remise matières (%)", "coefficient": "Coefficient de vente"}
 CLES_CONTROLES = {"version", "lot", "controle_le", "bloquant", "bordereau", "type",
                   "parametres", "total_ht", "total_complet", "provisions_ht",
-                  "manque_a_gagner_ht", "resume", "lignes", "constats", "empreinte"}
+                  "manque_a_gagner_ht", "estimations_ht", "resume", "lignes", "constats",
+                  "empreinte"}
 CLES_LIGNE = {"poste", "designation", "unite", "quantite", "pour_memoire",
               "pu_entreprise_ht", "prix_impose_ht", "pu_ht", "montant_ht",
               "manque_a_gagner_ht", "provision", "statut", "composants"}
 CLES_COMPOSANT = {"type", "libelle", "nature", "reference", "unite", "source", "date_tarif",
                   "prix_source_ht", "quantite_par_ouvrage", "heures", "vente_ht", "hypothese"}
 CLES_CONSTAT = {"niveau", "code", "poste", "message"}
-CLES_RESUME = {"postes", "chiffres", "pour_memoire", "provisions", "bloquants", "alertes"}
+CLES_RESUME = {"postes", "chiffres", "pour_memoire", "provisions", "estimations",
+                "bloquants", "alertes"}
 
 JUSTIFICATION = "Tarif habituel de l'entreprise, validé par M. Martin le 28/11."
 PRECISION = "Temps donné par M. Martin le 28/11"
@@ -687,7 +689,7 @@ def test_cas_nominal_sans_constat_code_zero_et_controles_json_conforme(lot: Path
     assert fichier["provisions_ht"] == 2830.0
     assert fichier["manque_a_gagner_ht"] == 0.0
     assert fichier["resume"] == {"postes": 10, "chiffres": 9, "pour_memoire": 1,
-                                 "provisions": 4, "bloquants": 0, "alertes": 0}
+                                 "provisions": 4, "estimations": 0, "bloquants": 0, "alertes": 0}
     assert fichier["constats"] == []
     attendus = {  # poste: (pu entreprise, pu ht, montant, provision)
         "1.1": (350.0, 350.0, 350.0, True),

@@ -1107,8 +1107,8 @@ def test_sortie_json_d_un_classeur_produit(lot: Path, capsys):
     assert code == 0
     assert resultat == {"ok": True, "classeur": CHEMIN_CLASSEUR, "questions": CHEMIN_QUESTIONS,
                         "archive": None, "total_ht": TOTAL_NOMINAL, "provisions_ht": 2320.0,
-                        "manque_a_gagner_ht": 0.0, "postes": 10, "questions_acheteur": 1,
-                        "alertes": 0}
+                        "manque_a_gagner_ht": 0.0, "estimations_ht": 0.0, "postes": 10,
+                        "questions_acheteur": 1, "alertes": 0}
 
 
 def test_sortie_texte_d_un_classeur_produit(lot: Path, capsys):
