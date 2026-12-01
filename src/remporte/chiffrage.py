@@ -8,7 +8,8 @@ contrôle, relit la base des prix en lecture seule, calcule chaque ligne et le
 total dans `controles.json`. Les fichiers écrits par l'agent ne sont jamais
 touchés. `classeur` refait ce contrôle puis produit `chiffrage.xlsx` (le prix
 y reste en formules, les chiffres de référence sont ceux de `controles.json`) et
-`questions-acheteur.md`.
+`questions-acheteur.md`. `verifier` relit ce contrôle et compare à lui la copie
+remplie de la pièce de l'acheteur, sans rien écrire.
 """
 
 from __future__ import annotations
@@ -17,6 +18,7 @@ import hashlib
 import json
 import math
 import re
+import warnings
 from collections import Counter
 from contextlib import closing
 from dataclasses import dataclass
@@ -26,7 +28,7 @@ from io import BytesIO
 from itertools import count
 from pathlib import Path
 
-from remporte import ecritures, espace, lots, prix, recherche, travail
+from remporte import ecritures, espace, livraison, lots, prix, recherche, travail
 from remporte.chemins import diagnostic_chemin_trop_long
 
 TYPES = ("DPGF", "DQE", "BPU")
@@ -976,13 +978,9 @@ def _bordereau_modifie(dossier: Path, postes: dict) -> bool:
         return True
 
 
-def controler(dossier: Path, lot: str | None) -> dict:
-    """Contrôle les choix de prix du lot, calcule chaque ligne et le total, écrit
-    `chiffrage/lot-<ID>/controles.json` (même quand un contrôle bloque). Rend le
-    contenu de ce fichier, précédé de `ok`, `fichier` et, sur un blocage, du
-    message `erreur` ; code 1 alors."""
-    _controler_lot(dossier, lot)
-    cible = dossier_lot(dossier, lot)
+def _exiger_fichiers_du_lot(cible: Path, lot: str) -> None:
+    """Ce que `controler`, `classeur` et `verifier` exigent avant de contrôler :
+    le dossier du lot, `postes.json` et `choix.json`."""
     if any(p.is_symlink() or (p.exists() and not p.is_file())
            for p in (cible / nom for nom in FICHIERS_AGENT)):
         raise espace.Erreur(f"Le dossier de chiffrage du lot {lot} est inaccessible.")
@@ -992,6 +990,10 @@ def controler(dossier: Path, lot: str | None) -> dict:
     if not (cible / "choix.json").is_file():
         raise espace.Erreur(f"Écrivez d'abord les choix de prix du lot {lot} dans "
                             f"chiffrage/lot-{lot}/choix.json (`remporte guide chiffrage`).")
+
+
+def _controle(dossier: Path, lot: str, cible: Path) -> dict:
+    """Le contrôle du lot, calculé et signé (`empreinte`), sans rien écrire."""
     postes = _lire_postes(cible, lot)
     choix, corrections, accords = lire_fichiers_agent(cible)
 
@@ -1067,6 +1069,19 @@ def controler(dossier: Path, lot: str | None) -> dict:
     canonique = json.dumps({"lignes": controles["lignes"], "total_ht": controles["total_ht"]},
                            sort_keys=True, separators=(",", ":"), ensure_ascii=False)
     controles["empreinte"] = hashlib.sha256(canonique.encode("utf-8")).hexdigest()
+    return controles
+
+
+def controler(dossier: Path, lot: str | None) -> dict:
+    """Contrôle les choix de prix du lot, calcule chaque ligne et le total, écrit
+    `chiffrage/lot-<ID>/controles.json` (même quand un contrôle bloque). Rend le
+    contenu de ce fichier, précédé de `ok`, `fichier` et, sur un blocage, du
+    message `erreur` ; code 1 alors."""
+    _controler_lot(dossier, lot)
+    cible = dossier_lot(dossier, lot)
+    _exiger_fichiers_du_lot(cible, lot)
+    controles = _controle(dossier, lot, cible)
+    bloquants = sum(c["niveau"] == "bloquant" for c in controles["constats"])
     chemin = cible / "controles.json"
     ecritures.publier(dossier, {chemin: _json(controles)})
     resultat = {"ok": not bloquants, "fichier": chemin.relative_to(dossier).as_posix()}
@@ -1406,3 +1421,391 @@ def classeur(dossier: Path, lot: str | None) -> dict:
         "postes": controle["resume"]["postes"],
         "questions_acheteur": nb_questions, "alertes": controle["resume"]["alertes"],
     }
+
+
+# ---------------------------------------------------------------------------
+# Vérification de la copie remplie de la pièce de l'acheteur
+# ---------------------------------------------------------------------------
+
+_ORDRE_CONSTATS_COPIE = (
+    "onglet_absent", "ligne_absente", "trame_modifiee", "prix_vide", "prix_nul",
+    "prix_illisible", "prix_different", "quantite_differente", "formule_supprimee",
+    "total_different", "total_affiche_faux", "valeurs_non_calculees", "prix_hors_poste",
+    "hors_remise",
+)
+_TOLERANCE_PU = Decimal("0.005")
+_PIECE_DCE = "Vérifiez la copie remplie dans le dossier de remise, pas la pièce du DCE."
+_VALEURS_NON_CALCULEES = ("Les formules de la copie n'ont pas de valeur calculée : ouvrez "
+                          "le fichier dans Excel ou LibreOffice et enregistrez-le, pour que "
+                          "l'acheteur voie les montants.")
+
+
+def _resoudre(chemin: Path) -> Path | None:
+    try:
+        return chemin.resolve()
+    except (OSError, RuntimeError):
+        return None
+
+
+def _piece(dossier: Path, fichier: str | None) -> tuple[Path, str]:
+    """Chemin résolu de la copie remplie et son nom relatif au dossier de réponse
+    (le nom donné s'il en est hors)."""
+    if not fichier:
+        raise espace.Erreur("Indiquez la pièce remplie à vérifier.")
+    chemin = Path(fichier)
+    source = _resoudre(chemin)
+    if source is None or not source.is_file():
+        raise espace.Erreur(f"Fichier introuvable : {fichier}.")
+    extension = source.suffix.lower()
+    if extension not in (".xlsx", ".xlsm"):
+        raise espace.Erreur(f"Format non pris en charge pour la pièce remplie : {extension} "
+                            "(attendu : .xlsx).")
+    racine = dossier.resolve()
+    nom = source.relative_to(racine).as_posix() if source.is_relative_to(racine) else str(chemin)
+    return source, nom
+
+
+def _empreinte_classeur(cible: Path) -> str | None:
+    """Empreinte du contrôle inscrite en `Paramètres!B8` du classeur ; `None` sans
+    classeur lisible."""
+    try:
+        from openpyxl import load_workbook
+
+        with closing(load_workbook(cible / NOM_CLASSEUR, read_only=True)) as classeur_xlsx:
+            empreinte = classeur_xlsx["Paramètres"]["B8"].value
+    except Exception:  # noqa: BLE001 — un classeur annoté ne doit pas faire échouer la lecture
+        return None
+    return empreinte if isinstance(empreinte, str) else None
+
+
+def _lire_formules(source: Path) -> dict[str, list]:
+    """Formules (« =… ») de chaque cellule du classeur, aux mêmes places que les
+    valeurs lues par `_lire` : openpyxl rend soit la formule soit sa valeur
+    enregistrée, jamais les deux, le classeur est donc lu deux fois."""
+    from openpyxl import load_workbook
+
+    feuilles = {}
+    try:
+        with warnings.catch_warnings(), source.open("rb") as fichier:
+            warnings.simplefilter("ignore", UserWarning)
+            with closing(load_workbook(fichier, read_only=True, data_only=False)) as classeur:
+                for feuille in classeur.worksheets:
+                    feuilles[feuille.title] = [tuple(ligne)
+                                               for ligne in feuille.iter_rows(values_only=True)]
+    except Exception as erreur:  # Un tableur endommagé peut échouer de plusieurs façons.
+        message = (diagnostic_chemin_trop_long(erreur)
+                   or f"Bordereau illisible : {source.name}.")
+        raise espace.Erreur(message) from None
+    return feuilles
+
+
+def _est_formule(valeur) -> bool:
+    return isinstance(valeur, str) and valeur.startswith("=")
+
+
+def _cellule(lignes: list, rang: int, colonne: int | None):
+    """Valeur d'une cellule par son rang (base 0) et le rang de sa colonne."""
+    if colonne is None or not 0 <= rang < len(lignes):
+        return None
+    return lignes[rang][colonne] if colonne < len(lignes[rang]) else None
+
+
+def _remplie(valeur, formule) -> bool:
+    return prix._texte(valeur) != "" or _est_formule(formule)
+
+
+def _reference(colonne: int, rang: int) -> str:
+    """Référence Excel d'une cellule (`E14`) : rang de colonne (base 0) et de ligne."""
+    from openpyxl.utils import get_column_letter
+
+    return f"{get_column_letter(colonne + 1)}{rang + 1}"
+
+
+def _feuillets_copie(donnees, feuilles: dict, constats: list[dict]) -> list[_Feuillet]:
+    """Feuillets de la correspondance enregistrée que la copie a gardés. Un onglet
+    absent de la copie est un constat (`onglet_absent`), pas un refus ; le reste
+    se valide comme au relevé."""
+    if not isinstance(donnees, dict):
+        raise espace.Erreur("Correspondance illisible : une correspondance est attendue.")
+    declarees = donnees.get("feuilles")
+    declarees = declarees if isinstance(declarees, list) else []
+    presentes = [f for f in declarees if isinstance(f, dict) and f.get("onglet") in feuilles]
+    for feuille in declarees:
+        if feuille not in presentes:
+            onglet = feuille.get("onglet") if isinstance(feuille, dict) else None
+            constats.append({"niveau": "bloquant", "code": "onglet_absent", "poste": None,
+                             "message": f"Onglet absent de la copie : {onglet}."})
+    if not presentes:
+        return []
+    return _valider({**donnees, "feuilles": presentes}, feuilles)[1]
+
+
+def _comparer(dossier: Path, lot: str, source: Path, nom: str, postes: dict, controle: dict,
+              correspondance: Path | None) -> dict:
+    """La copie contre le contrôle : chaque poste retrouvé est confronté (trame,
+    prix, quantité, formule de son montant), les lignes de totaux aussi, puis les
+    totaux. Rend le résultat de `verifier`."""
+    valeurs = _lire(source)
+    formules = _lire_formules(source)
+    constats: list[dict] = []
+
+    def constat(niveau: str, code: str, poste, message: str) -> None:
+        c = {"niveau": niveau, "code": code, "poste": poste, "message": message}
+        if c not in constats:
+            constats.append(c)
+
+    donnees = (prix._lire_correspondance(Path(correspondance)) if correspondance is not None
+               else postes.get("correspondance"))
+    if correspondance is not None:
+        feuillets = _valider(donnees, valeurs)[1]
+    else:
+        feuillets = _feuillets_copie(donnees, valeurs, constats)
+    # Le bordereau d'origine, avec ses formules : les cellules qui en portent une
+    # dans la pièce de l'acheteur doivent encore en porter une dans la copie.
+    formules_origine = _lire_formules(dossier / str(postes.get("bordereau", "")))
+    _, feuillets_origine = _valider(postes["correspondance"], {
+        onglet: prix._Feuille(lignes, max(map(len, lignes), default=0))
+        for onglet, lignes in formules_origine.items()})
+    origine_par_onglet = {f.onglet: f for f in feuillets_origine}
+    # Avec une correspondance donnée, la copie a pu renommer ses onglets : la
+    # i-ième feuille joue alors le rôle de la i-ième du relevé (même schéma).
+    declarees = (postes.get("correspondance") or {}).get("feuilles")
+    noms = ([d.get("onglet") for d in declarees if isinstance(d, dict)]
+            if isinstance(declarees, list) else [])
+    origine = {f.onglet: noms[rang] if len(noms) == len(feuillets) and rang < len(noms)
+               else f.onglet for rang, f in enumerate(feuillets)}
+    onglets_lus = set(origine.values())
+
+    numeros = [p["numero"] for p in postes["postes"]]
+    par = ("numero" if feuillets and all("numero" in f.colonnes for f in feuillets)
+           and all(numeros) and len(set(numeros)) == len(numeros) else "ligne")
+    bpu = controle["type"] == "BPU"
+    lignes_controle = {ligne["poste"]: ligne for ligne in controle["lignes"]}
+
+    # Lignes de la copie : les postes par numéro sinon par numéro de ligne, les
+    # lignes de totaux par leur libellé (sinon par numéro de ligne aussi).
+    trouves: dict[str, int] = {}
+    pris: dict[str, set[int]] = {}
+    totaux_copie: list[tuple[_Feuillet, int, dict]] = []
+    for f in feuillets:
+        lignes = f.lignes
+        ranges = range(f.ligne_entete, len(lignes))
+        vus = pris[f.onglet] = set()
+        postes_onglet = [p for p in postes["postes"] if p["onglet"] == origine[f.onglet]]
+        if par == "numero":
+            rangs: dict[str, int] = {}
+            for r in ranges:
+                rangs.setdefault(prix._texte(_cellule(lignes, r, f.colonnes["numero"])), r)
+            for p in postes_onglet:
+                r = rangs.get(p["numero"])
+                if r is not None:
+                    trouves[p["id"]] = r
+                    vus.add(r)
+        else:
+            for p in postes_onglet:
+                r = p["ligne"] - 1
+                if r < len(lignes):
+                    trouves[p["id"]] = r
+                    vus.add(r)
+        candidats = [r for r in ranges if r not in vus]
+        for total in (t for t in postes.get("totaux", [])
+                      if t["onglet"] == origine[f.onglet]):
+            r = None
+            if par == "numero":
+                libelle = _norm(total["libelle"])
+                r = next((c for c in candidats
+                          if libelle and _norm(prix._texte(
+                              _cellule(lignes, c, f.colonnes["designation"]))) == libelle), None)
+            elif total["ligne"] - 1 < len(lignes):
+                r = total["ligne"] - 1
+            if r is not None:
+                candidats.remove(r)
+                vus.add(r)
+                totaux_copie.append((f, r, total))
+
+    non_calculees = False
+
+    def formule(f: _Feuillet, r: int, original: _Feuillet, rang_origine: int, poste) -> None:
+        """La cellule de montant de la copie face à celle du bordereau : une
+        formule disparue est bloquante, une formule sans valeur enregistrée une
+        alerte (une pour toute la copie)."""
+        nonlocal non_calculees
+        colonne = f.colonnes.get("montant")
+        if colonne is None:
+            return
+        texte = _cellule(formules.get(f.onglet, []), r, colonne)
+        attendue = _cellule(original.lignes, rang_origine, original.colonnes.get("montant"))
+        if _est_formule(attendue) and not _est_formule(texte):
+            constat("bloquant", "formule_supprimee", poste,
+                    f"Cellule {_reference(colonne, r)} : la formule de l'acheteur a disparu "
+                    f"(« {attendue} »). Remettez-la.")
+        if _est_formule(texte) and _cellule(f.lignes, r, colonne) is None:
+            non_calculees = True
+
+    somme_copie = somme_chiffrage = Decimal(0)
+    for p in postes["postes"]:
+        identifiant = p["id"]
+        r = trouves.get(identifiant)
+        if r is None:
+            if p["onglet"] in onglets_lus:   # un onglet absent est déjà signalé
+                constat("bloquant", "ligne_absente", identifiant,
+                        f"Poste {identifiant} : ligne absente de la copie.")
+            continue
+        f = next(f for f in feuillets if origine[f.onglet] == p["onglet"])
+        lignes, formules_onglet = f.lignes, formules.get(f.onglet, [])
+        texte = prix._texte(_cellule(lignes, r, f.colonnes["designation"]))
+        if not any(prix._texte(_cellule(lignes, r, c)) for c in f.colonnes.values()):
+            del trouves[identifiant]            # la ligne est là, vide
+            constat("bloquant", "ligne_absente", identifiant,
+                    f"Poste {identifiant} : ligne absente de la copie.")
+            continue
+        if _norm(texte) != _norm(p["designation"]):
+            constat("bloquant", "trame_modifiee", identifiant,
+                    f"Poste {identifiant} : la ligne {r + 1} de la copie porte « {texte} » "
+                    f"au lieu de « {p['designation']} ». Ne modifiez pas la trame de l'acheteur.")
+        if p["pour_memoire"]:
+            continue
+        ligne = lignes_controle[identifiant]
+        colonne = f.colonnes["prix_unitaire"]
+        reference = _reference(colonne, r)
+        valeur = _cellule(lignes, r, colonne)
+        formule_ = _cellule(formules_onglet, r, colonne)
+        lu = None
+        if not _remplie(valeur, formule_):
+            constat("bloquant", "prix_vide", identifiant,
+                    f"Poste {identifiant} : prix unitaire vide (cellule {reference}).")
+        else:
+            sans_valeur = _est_formule(formule_) and valeur is None
+            lu = None if sans_valeur else prix.lire_montant(valeur)
+            if lu is None:
+                constat("bloquant", "prix_illisible", identifiant,
+                        f"Poste {identifiant} : prix unitaire illisible (cellule {reference} : "
+                        f"« {formule_ if sans_valeur else prix._texte(valeur)} »). "
+                        "Écrivez le prix en nombre.")
+            elif _arrondi(_decimal(lu)) == 0:
+                constat("bloquant", "prix_nul", identifiant,
+                        f"Poste {identifiant} : prix unitaire à 0 € (cellule {reference}). "
+                        "Une absence de prix ne peut pas devenir zéro.")
+            elif abs(_decimal(lu) - _decimal(ligne["pu_ht"])) >= _TOLERANCE_PU:
+                constat("bloquant", "prix_different", identifiant,
+                        f"Poste {identifiant} : prix unitaire {_pu_fr(_decimal(lu))} € HT "
+                        f"dans la copie, {_pu_fr(_decimal(ligne['pu_ht']))} € HT au chiffrage.")
+        pu = None if lu is None else _decimal(lu)
+        if "quantite" in f.colonnes and not bpu:
+            q = prix.lire_montant(_cellule(lignes, r, f.colonnes["quantite"]))
+            if q is None or _decimal(q) != _decimal(ligne["quantite"]):
+                lue = (_nombre_fr(q) if q is not None
+                       else prix._texte(_cellule(lignes, r, f.colonnes["quantite"])) or "vide")
+                constat("bloquant", "quantite_differente", identifiant,
+                        f"Poste {identifiant} : quantité {lue} dans la copie, "
+                        f"{_nombre_fr(ligne['quantite'])} au chiffrage.")
+            elif pu is not None:
+                somme_copie += _arrondi(pu * _decimal(q))
+            somme_chiffrage += _decimal(ligne["montant_ht"])
+        formule(f, r, origine_par_onglet[p["onglet"]], p["ligne"] - 1, identifiant)
+    for f, r, total in totaux_copie:
+        formule(f, r, origine_par_onglet[total["onglet"]], total["ligne"] - 1, None)
+
+    # Total affiché : la dernière ligne de totaux, si sa formule a une valeur enregistrée.
+    total_affiche = None
+    if (not bpu and totaux_copie and postes.get("totaux")
+            and totaux_copie[-1][2] is postes["totaux"][-1]):
+        f, r, _ = totaux_copie[-1]
+        colonne = f.colonnes.get("montant")
+        valeur = _cellule(f.lignes, r, colonne)
+        if (_est_formule(_cellule(formules.get(f.onglet, []), r, colonne))
+                and prix.lire_montant(valeur) is not None):
+            total_affiche = _arrondi(_decimal(valeur))
+            if total_affiche != _arrondi(somme_copie):
+                constat("bloquant", "total_affiche_faux", None,
+                        f"Total affiché dans la copie {montant_fr(total_affiche)} € HT, somme "
+                        f"des lignes {montant_fr(somme_copie)} € HT.")
+    if not bpu and _arrondi(somme_copie) != _arrondi(somme_chiffrage):
+        constat("bloquant", "total_different", None,
+                f"Total des lignes de la copie {montant_fr(somme_copie)} € HT, total du "
+                f"chiffrage {montant_fr(somme_chiffrage)} € HT.")
+    if non_calculees:
+        constat("alerte", "valeurs_non_calculees", None, _VALEURS_NON_CALCULEES)
+
+    # Prix écrit hors d'un poste : sur une ligne de titre (retrouvée par son
+    # libellé, sinon par son numéro de ligne) ou ignorée (par numéro de ligne).
+    for f in feuillets:
+        lignes, formules_onglet = f.lignes, formules.get(f.onglet, [])
+        ranges = range(f.ligne_entete, len(lignes))
+        chapitres = [c for c in postes.get("chapitres", [])
+                     if c["onglet"] == origine[f.onglet]]
+        if par == "numero":
+            libelles = {_norm(c["libelle"]) for c in chapitres} - {""}
+            candidats = [r for r in ranges if r not in pris[f.onglet] and (
+                not (texte := _norm(prix._texte(_cellule(lignes, r, f.colonnes["designation"]))))
+                or texte in libelles)]
+        else:
+            ignorees = [i for i in postes.get("ignorees", [])
+                        if i["onglet"] == origine[f.onglet]]
+            candidats = [c["ligne"] - 1 for c in chapitres + ignorees
+                         if c["ligne"] - 1 < len(lignes)]
+        for r in candidats:
+            colonne = f.colonnes["prix_unitaire"]
+            if _remplie(_cellule(lignes, r, colonne), _cellule(formules_onglet, r, colonne)):
+                constat("alerte", "prix_hors_poste", None,
+                        f"Ligne {r + 1} : un prix est écrit hors d'un poste (« "
+                        f"{prix._texte(_cellule(lignes, r, f.colonnes['designation']))} »).")
+    remise = livraison.chemin_dossier_lot(dossier, lot)
+    if not source.is_relative_to(remise):
+        try:
+            relatif = remise.relative_to(dossier.resolve()).as_posix()
+        except ValueError:
+            relatif = str(remise)
+        constat("alerte", "hors_remise", None,
+                f"La copie n'est pas dans le dossier de remise du lot ({relatif}).")
+
+    ordre = {code: rang for rang, code in enumerate(_ORDRE_CONSTATS_COPIE)}
+    rang_poste = {p["id"]: rang for rang, p in enumerate(postes["postes"])}
+    constats.sort(key=lambda c: (c["niveau"] != "bloquant", c["poste"] is not None,
+                                 rang_poste.get(c["poste"], len(rang_poste)),
+                                 ordre.get(c["code"], len(ordre))))
+    bloquants = sum(c["niveau"] == "bloquant" for c in constats)
+    resultat = {"ok": not bloquants, "fichier": nom, "correspondance_par": par,
+                "lignes_verifiees": sum(1 for p in postes["postes"]
+                                        if not p["pour_memoire"] and p["id"] in trouves),
+                "total_copie_ht": None if bpu else somme_copie, "total_affiche_ht": total_affiche,
+                "total_chiffrage_ht": controle["total_ht"], "constats": constats}
+    if bloquants:
+        pluriel = bloquants > 1
+        resultat["erreur"] = (f"La copie du lot {lot} a {bloquants} écart"
+                              + ("s bloquants" if pluriel else " bloquant") + " avec le chiffrage.")
+    return _nombres(resultat)
+
+
+def verifier(dossier: Path, lot: str | None, fichier: str | None,
+             correspondance: Path | None = None) -> dict:
+    """Compare la copie remplie de la pièce de l'acheteur au chiffrage du lot,
+    sans rien écrire : le contrôle est refait (sans réécrire `controles.json`),
+    la copie est lue avec la correspondance de `postes.json` (ou celle donnée si
+    sa mise en page diffère) et ses lignes rangées par numéro de poste, sinon par
+    numéro de ligne. Rend le résultat, précédé de `erreur` sur un écart bloquant ;
+    code 1 alors."""
+    _controler_lot(dossier, lot)
+    cible = dossier_lot(dossier, lot)
+    source, nom = _piece(dossier, fichier)
+    racine = dossier.resolve()
+    if source.is_relative_to(racine / "dce"):
+        raise espace.Erreur(_PIECE_DCE)
+    _exiger_fichiers_du_lot(cible, lot)
+    postes = _lire_postes(cible, lot)
+    bordereau = postes.get("bordereau")
+    if isinstance(bordereau, str) and bordereau and _resoudre(dossier / bordereau) == source:
+        raise espace.Erreur(_PIECE_DCE)
+    controle = _controle(dossier, lot, cible)
+    if controle["bloquant"]:
+        points = sum(c["niveau"] == "bloquant" for c in controle["constats"])
+        raise espace.Erreur(f"Le contrôle du lot {lot} bloque encore ({points} point"
+                            + ("s" if points > 1 else "") + ") : levez-les avant de vérifier "
+                            "la pièce.")
+    if not (cible / NOM_CLASSEUR).is_file():
+        raise espace.Erreur(f"Produisez d'abord le classeur : `remporte chiffrage classeur "
+                            f"--lot {lot}`.")
+    if _empreinte_classeur(cible) != controle["empreinte"]:
+        raise espace.Erreur(f"Le classeur ne reflète plus le chiffrage : relancez "
+                            f"`remporte chiffrage classeur --lot {lot}`.")
+    return _comparer(dossier, lot, source, nom, postes, controle, correspondance)

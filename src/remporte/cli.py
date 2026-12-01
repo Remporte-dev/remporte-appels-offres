@@ -331,6 +331,16 @@ def _construire_parser(classe=None) -> argparse.ArgumentParser:
                             help="produire le classeur de chiffrage et les questions à l'acheteur")
     pc.add_argument("--lot", metavar="ID", help="numéro du lot retenu")
     pc.set_defaults(func=_cmd_chiffrage_classeur)
+    pc = actions.add_parser("verifier", parents=[communes, avec_dossier],
+                            help="vérifier la copie remplie de la pièce de l'acheteur "
+                                 "contre le chiffrage")
+    pc.add_argument("--lot", metavar="ID", help="numéro du lot retenu")
+    pc.add_argument("fichier", nargs="?", metavar="FICHIER", type=Path,
+                    help="copie remplie de la pièce de l'acheteur (.xlsx ou .xlsm)")
+    pc.add_argument("--correspondance", type=Path, metavar="FICHIER",
+                    help="onglet, ligne d'en-tête et colonnes de la copie (JSON), si sa "
+                         "mise en page diffère du bordereau relevé")
+    pc.set_defaults(func=_cmd_chiffrage_verifier)
 
     p = sous.add_parser("guide", help="méthode d'une étape (sans argument : liste)")
     p.add_argument("etape", nargs="?", default=None, metavar="ETAPE")
@@ -1251,6 +1261,53 @@ def _afficher_classeur(resultat: dict) -> None:
               f"{chiffrage.montant_fr(resultat['provisions_ht'])} € HT.")
     if resultat["archive"]:
         print(f"Ancien classeur conservé : {resultat['archive']}")
+
+
+def _cmd_chiffrage_verifier(args) -> int:
+    dossier, code = _dossier_ou_code(args)
+    if dossier is None:
+        return code
+    if args.fichier is None:
+        # Argument obligatoire : son refus vient après le dossier de réponse.
+        return _signaler_erreur(args, "Arguments de la commande chiffrage invalides. "
+                                 "Consultez `remporte chiffrage --help`.")
+    resultat = chiffrage.verifier(dossier, args.lot, str(args.fichier), args.correspondance)
+    if args.json:
+        _sortie_json(resultat)
+    else:
+        _afficher_verification(resultat)
+    return 0 if resultat["ok"] else 1
+
+
+def _afficher_verification(resultat: dict) -> None:
+    """La copie et son nombre de lignes, les deux totaux, puis un tiret par écart
+    bloquant puis par alerte, ou rien."""
+    n = resultat["lignes_verifiees"]
+    par = ("par numéro de poste" if resultat["correspondance_par"] == "numero"
+           else "par ligne")
+    print(f"Copie vérifiée : {resultat['fichier']} ({n} ligne{'' if n == 1 else 's'}, {par}).")
+    if resultat["total_copie_ht"] is None:
+        total = "Aucun total vérifié (BPU)."
+        if resultat["total_chiffrage_ht"] is not None:
+            total += (f" Total du chiffrage : "
+                      f"{chiffrage.montant_fr(resultat['total_chiffrage_ht'])} € HT.")
+    else:
+        total = (f"Total de la copie : {chiffrage.montant_fr(resultat['total_copie_ht'])} € HT ; "
+                f"total du chiffrage : "
+                f"{chiffrage.montant_fr(resultat['total_chiffrage_ht'])} €.")
+    print(total)
+    bloquants = [c["message"] for c in resultat["constats"] if c["niveau"] == "bloquant"]
+    alertes = [c["message"] for c in resultat["constats"] if c["niveau"] == "alerte"]
+    if bloquants:
+        print("Écarts bloquants :")
+        for message in bloquants:
+            print(f"- {message}")
+    if alertes:
+        print("À vérifier :")
+        for message in alertes:
+            print(f"- {message}")
+    if not bloquants and not alertes:
+        print("Aucun écart avec le chiffrage.")
 
 
 GUIDES_ANNEXES = {
