@@ -28,7 +28,7 @@ from io import BytesIO
 from itertools import count
 from pathlib import Path
 
-from remporte import ecritures, espace, livraison, lots, prix, recherche, travail
+from remporte import conversion, ecritures, espace, livraison, lots, prix, recherche, travail
 from remporte.chemins import diagnostic_chemin_trop_long
 
 TYPES = ("DPGF", "DQE", "BPU")
@@ -124,13 +124,43 @@ def _bordereau(dossier: Path, fichier: str, lot: str) -> tuple[Path, str]:
                             "(dce/ ou reponse/).")
     extension = source.suffix.lower()
     if extension == ".xls":
+        if conversion._trouver_soffice() is None:
+            remise = livraison.chemin_dossier_lot(dossier, lot).relative_to(racine).as_posix()
+            raise espace.Erreur(
+                f"Le bordereau « {fichier} » est au format Excel 97-2003 et LibreOffice "
+                "n'est pas installé : une conversion par remporte perdrait les formules de "
+                "l'acheteur. Demandez à l'utilisateur de l'ouvrir dans Excel et de "
+                "l'enregistrer au format .xlsx (Fichier, Enregistrer sous, Classeur Excel) "
+                f"dans {remise}, puis relevez les postes dans cette copie.")
         raise espace.Erreur(f"Convertissez d'abord le bordereau : `remporte convertir "
                             f"\"{fichier}\" --lot {lot}`, puis relevez les postes dans la "
                             "copie .xlsx.")
     if extension not in (".xlsx", ".xlsm"):
         raise espace.Erreur(f"Format non pris en charge pour un bordereau : {extension} "
                             "(attendu : .xlsx).")
+    if _copie_convertie(source):
+        raise espace.Erreur(
+            f"« {fichier} » est une copie convertie sans LibreOffice : les formules de "
+            "l'acheteur y sont perdues. Demandez à l'utilisateur d'ouvrir le .xls "
+            "d'origine dans Excel et de l'enregistrer au format .xlsx, puis relevez les "
+            "postes dans cette copie.")
     return source, source.relative_to(racine).as_posix()
+
+
+def _copie_convertie(source: Path) -> bool:
+    """Vrai pour un classeur marqué par la conversion simplifiée d'un `.xls` : sa
+    propriété de document `description` dit les formules de l'acheteur perdues."""
+    from openpyxl import load_workbook
+
+    try:
+        with warnings.catch_warnings(), source.open("rb") as fichier:
+            warnings.simplefilter("ignore", UserWarning)
+            with closing(load_workbook(fichier, read_only=True)) as classeur:
+                description = classeur.properties.description
+    except Exception:  # noqa: BLE001 — un classeur illisible est refusé par sa lecture
+        return False
+    return (isinstance(description, str)
+            and description.startswith(conversion._COPIE_SANS_LIBREOFFICE))
 
 
 def _lire(source: Path) -> dict:
@@ -443,6 +473,10 @@ def _facultatif_positif(valeur) -> bool:
     return valeur is None or _positif(valeur)
 
 
+_ESTIMATION = "estimation_assistant"             # origine d'une provision estimée par l'assistant
+_LIBELLE_ESTIMATION = "Provision estimée par l'assistant"
+
+
 _COMPOSANTS = {  # type : (champs obligatoires, champs reconnus et leur règle)
     "prix": (("source", "designation", "prix_unitaire_ht"),
              {"source": _source_valide, "designation": _texte, "prix_unitaire_ht": _positif,
@@ -455,7 +489,8 @@ _COMPOSANTS = {  # type : (champs obligatoires, champs reconnus et leur règle)
               "precision": _texte}),
     "provision": (("montant_ht", "hypothese", "origine", "precision"),
                   {"montant_ht": _positif, "hypothese": lambda v: isinstance(v, str),
-                   "origine": _origine("utilisateur", "prix_voisin"), "precision": _texte,
+                   "origine": _origine("utilisateur", "prix_voisin", _ESTIMATION),
+                   "precision": _texte,
                    "source": lambda v: v is None or _source_valide(v),
                    "quantite_par_ouvrage": _facultatif_positif}),
 }
@@ -549,8 +584,10 @@ def _valider_corrections(donnees: dict) -> dict:
     return corrections
 
 
-def _valider_accords(donnees: dict) -> list[dict]:
-    """Accords de `arbitrages-prix.json` ; leur validité se juge au contrôle."""
+def _valider_accords(donnees: dict) -> tuple[list[dict], dict | None]:
+    """Accords de `arbitrages-prix.json` et son accord facultatif sur les
+    estimations de l'assistant (clé `estimations`, `None` sans) ; leur validité se
+    juge au contrôle."""
     regles = (("poste", _texte), ("prix_impose_ht", _nombre),
               ("reponse", lambda v: isinstance(v, str)), ("auteur", lambda v: isinstance(v, str)),
               ("date", _date_iso))
@@ -563,20 +600,31 @@ def _valider_accords(donnees: dict) -> list[dict]:
         for cle, valide in regles:
             if not valide(accord.get(cle)):
                 refuser(cle)
-    return donnees["accords"]
+    estimations = donnees.get("estimations")
+    if estimations is not None:
+        refuser = _refus("arbitrages-prix.json", "estimations")
+        if not isinstance(estimations, dict):
+            refuser("estimations")
+        for cle, valide in (("montant_ht", _nombre),
+                            ("reponse", lambda v: isinstance(v, str)),
+                            ("auteur", lambda v: isinstance(v, str)), ("date", _date_iso)):
+            if not valide(estimations.get(cle)):
+                refuser(cle)
+    return donnees["accords"], estimations
 
 
-def lire_fichiers_agent(cible: Path) -> tuple[list[dict], dict, list[dict]]:
-    """Choix, corrections et accords du dossier du lot ; les deux derniers
-    fichiers sont facultatifs."""
+def lire_fichiers_agent(cible: Path) -> tuple[list[dict], dict, list[dict], dict | None]:
+    """Choix, corrections, accords de prix imposé et accord sur les estimations
+    (`None` sans) du dossier du lot ; les deux derniers fichiers sont facultatifs."""
     choix = _valider_choix(_lire_json(cible / "choix.json", "choix.json", "choix"))
     chemin = cible / "prix-corriges.json"
     corrections = (_valider_corrections(_lire_json(chemin, "prix-corriges.json", "corrections"))
                    if chemin.is_file() else {})
     chemin = cible / "arbitrages-prix.json"
-    accords = (_valider_accords(_lire_json(chemin, "arbitrages-prix.json", "accords"))
-               if chemin.is_file() else [])
-    return choix, corrections, accords
+    accords, estimations = [], None
+    if chemin.is_file():
+        accords, estimations = _valider_accords(_lire_json(chemin, "arbitrages-prix.json", "accords"))
+    return choix, corrections, accords, estimations
 
 
 # ---------------------------------------------------------------------------
@@ -680,34 +728,95 @@ _ORDRE_CONSTATS = (
     "parametre_invalide", "quantite_manquante", "quantite_modifiee", "source_introuvable",
     "source_changee", "prix_different_source", "correction_inconnue", "source_modifiee",
     "tarif_ancien", "prix_impose_sans_accord", "accord_invalide", "prix_impose_accepte",
+    "estimations_sans_accord", "accord_estimations_invalide", "estimations_acceptees",
     "question_sans_hypothese", "coefficient_bas", "pour_memoire_chiffre",
 )
 _ACCORD = re.compile(r"accepter le pu imposé de (?P<montant>.+?) €(?: ht)? pour ce lot")
+_ACCORD_ESTIMATIONS = re.compile(
+    r"accepter les estimations de l'assistant pour (?P<montant>.+?) €(?: ht)? sur ce lot")
 _ECART = Decimal("0.0001")
 
 
-def _motif_accord(accord: dict, impose: Decimal) -> str | None:
-    """Pourquoi un accord ne vaut pas pour ce prix imposé ; `None` s'il est valide."""
-    if _arrondi(_decimal(accord["prix_impose_ht"])) != _arrondi(impose):
-        return f"il porte sur {montant_fr(accord['prix_impose_ht'])} € HT"
-    phrase = re.sub(r"\s+", " ", accord["reponse"].replace("\u00a0", " ").replace("\u202f", " "))
-    phrase = phrase.lower().strip()
-    phrase = phrase[:-1].rstrip() if phrase.endswith(".") else phrase
-    correspondance = _ACCORD.fullmatch(phrase)
+def _phrase(reponse: str) -> str:
+    """Réponse de l'utilisateur telle qu'elle se compare : casse, espaces
+    insécables et apostrophe typographique ramenés à l'ordinaire, espaces réduits,
+    point final retiré."""
+    for typographique, ordinaire in (("\u00a0", " "), ("\u202f", " "), ("\u2019", "'")):
+        reponse = reponse.replace(typographique, ordinaire)
+    phrase = re.sub(r"\s+", " ", reponse).lower().strip()
+    return phrase[:-1].rstrip() if phrase.endswith(".") else phrase
+
+
+def _motif(accord: dict, cle: str, attendu: Decimal, modele: re.Pattern,
+           phrase: str) -> str | None:
+    """Pourquoi un accord ne vaut pas pour le montant `attendu` ; `None` s'il est
+    valide : son montant (`cle`) vaut `attendu` au centime, sa réponse, normalisée,
+    s'écrit exactement selon `modele` (montant lu par `prix.lire_montant` et valant
+    `attendu` au centime) et son auteur est écrit ; le premier défaut, dans cet ordre.
+    `phrase` est la phrase exacte attendue de l'utilisateur, citée dans le motif."""
+    if _arrondi(_decimal(accord[cle])) != _arrondi(attendu):
+        return f"il porte sur {montant_fr(accord[cle])} € HT"
+    correspondance = modele.fullmatch(_phrase(accord["reponse"]))
     montant = prix.lire_montant(correspondance["montant"]) if correspondance else None
-    if montant is None or _arrondi(_decimal(montant)) != _arrondi(impose):
-        phrase_attendue = f"Accepter le PU imposé de {montant_fr(impose)} € pour ce lot."
-        return f"la phrase attendue est « {phrase_attendue} »"
+    if montant is None or _arrondi(_decimal(montant)) != _arrondi(attendu):
+        return f"la phrase attendue est « {phrase} »"
     if not accord["auteur"].strip():
         return "l'auteur manque"
     return None
 
 
+def _motif_accord(accord: dict, impose: Decimal) -> str | None:
+    """Pourquoi un accord ne vaut pas pour ce prix imposé ; `None` s'il est valide."""
+    return _motif(accord, "prix_impose_ht", impose, _ACCORD,
+                  f"Accepter le PU imposé de {montant_fr(impose)} € pour ce lot.")
+
+
+def _motif_estimations(accord: dict, estime: Decimal) -> str | None:
+    """Pourquoi l'accord ne vaut pas pour les estimations de l'assistant (`estime` :
+    leur montant arrondi) ; `None` s'il est valide."""
+    phrase = f"Accepter les estimations de l'assistant pour {montant_fr(estime)} € sur ce lot."
+    return _motif(accord, "montant_ht", estime, _ACCORD_ESTIMATIONS, phrase)
+
+
+def _accord_estimations(estimations: dict | None, estime: Decimal) -> dict | None:
+    """L'accord sur les estimations de l'assistant quand il vaut pour le montant
+    estimé `estime` ; `None` sans estimation, sans accord ou accord non valide."""
+    if estime <= 0 or estimations is None or _motif_estimations(estimations, estime) is not None:
+        return None
+    return estimations
+
+
+def _constat_estimations(estimations: dict | None, estime: Decimal, n: int) -> dict:
+    """Le constat, sans poste, sur les `n` provisions estimées par l'assistant
+    (`estime` : leur montant arrondi) : sans accord ou accord non valide, un
+    bloquant ; acceptées, une alerte."""
+    montant = montant_fr(estime)
+    provisions = f"{n} provision{'s' if n > 1 else ''} estimée{'s' if n > 1 else ''}"
+    if estimations is None:
+        return {"niveau": "bloquant", "code": "estimations_sans_accord", "poste": None,
+                "message": (
+                    f"{provisions} par l'assistant, {montant} € HT au total, "
+                    f"{'attendent' if n > 1 else 'attend'} l'accord de l'utilisateur. "
+                    "Présentez-les-lui poste par poste ; s'il les accepte, il écrit "
+                    f"« Accepter les estimations de l'assistant pour {montant} € sur ce lot. » "
+                    "Sinon, retenez les montants qu'il donne (origine utilisateur).")}
+    motif = _motif_estimations(estimations, estime)
+    if motif is not None:
+        return {"niveau": "bloquant", "code": "accord_estimations_invalide", "poste": None,
+                "message": (f"l'accord enregistré ne vaut pas pour les estimations de "
+                            f"l'assistant ({montant} € HT) : {motif}.")}
+    return {"niveau": "alerte", "code": "estimations_acceptees", "poste": None,
+            "message": (f"{provisions} par l'assistant, {montant} € HT au total, "
+                        f"acceptée{'s' if n > 1 else ''} par {estimations['auteur']} le "
+                        f"{date.fromisoformat(estimations['date']):%d/%m/%Y}.")}
+
+
 def _ligne(poste: dict, choix: list[dict], corrections: dict, accords: list[dict], sources: dict,
-           parametres: dict, type_: str) -> tuple[dict, list[dict]]:
+           parametres: dict, type_: str) -> tuple[dict, list[dict], Decimal | None]:
     """La ligne de contrôle d'un poste : composants vendus en Decimal, prix de
-    l'entreprise arrondi au centime, prix imposé et accord, montant ; et ses
-    constats, dans l'ordre où ils se présentent."""
+    l'entreprise arrondi au centime, prix imposé et accord, montant ; ses constats,
+    dans l'ordre où ils se présentent ; et le montant exact, non arrondi, des
+    provisions estimées par l'assistant d'un poste non pour mémoire (`None` sans)."""
     identifiant = poste["id"]
     memoire = bool(poste.get("pour_memoire"))
     constats: list[dict] = []
@@ -779,7 +888,7 @@ def _ligne(poste: dict, choix: list[dict], corrections: dict, accords: list[dict
         constat("bloquant", "quantite_manquante",
                 "quantité absente du bordereau : indiquez la quantité retenue et son origine.")
 
-    composants, ventes = [], []
+    composants, ventes, estimes = [], [], []
     provision = fourni_pose = avec_pose = False
     for composant in retenu["composants"] if retenu is not None else ():
         explicite = composant.get("quantite_par_ouvrage")
@@ -842,8 +951,9 @@ def _ligne(poste: dict, choix: list[dict], corrections: dict, accords: list[dict
                 prix_vente = _decimal(composant["heures"]) * taux
             avec_pose = True
         else:
-            rendu.update(libelle="Provision", nature="provision",
-                         prix_source_ht=_decimal(composant["montant_ht"]),
+            estimation = composant["origine"] == _ESTIMATION
+            rendu.update(libelle=_LIBELLE_ESTIMATION if estimation else "Provision",
+                         nature="provision", prix_source_ht=_decimal(composant["montant_ht"]),
                          source=dict(composant["source"]) if composant.get("source") else None,
                          quantite_par_ouvrage=quantite_ouvrage)
             provision = True
@@ -860,6 +970,8 @@ def _ligne(poste: dict, choix: list[dict], corrections: dict, accords: list[dict
                 else:
                     alertes_source(base)
             prix_vente = _decimal(composant["montant_ht"]) * quantite_ouvrage
+            if estimation:
+                estimes.append(prix_vente)
         if composant["type"] in ("prix", "prix_corrige") and explicite is None:
             if poste.get("unite_normalisee") is None:
                 constat("bloquant", "unite_poste_inconnue",
@@ -939,7 +1051,10 @@ def _ligne(poste: dict, choix: list[dict], corrections: dict, accords: list[dict
              "prix_impose_ht": poste.get("prix_impose"), "pu_ht": pu_ht, "montant_ht": montant,
              "manque_a_gagner_ht": manque, "provision": provision, "statut": statut,
              "composants": composants}
-    return ligne, constats
+    estime = None
+    if estimes and not memoire:        # quantité retenue absente (BPU) : une fois
+        estime = sum(estimes, Decimal(0)) * (Decimal(1) if quantite is None else _decimal(quantite))
+    return ligne, constats, estime
 
 
 # ---------------------------------------------------------------------------
@@ -995,7 +1110,7 @@ def _exiger_fichiers_du_lot(cible: Path, lot: str) -> None:
 def _controle(dossier: Path, lot: str, cible: Path) -> dict:
     """Le contrôle du lot, calculé et signé (`empreinte`), sans rien écrire."""
     postes = _lire_postes(cible, lot)
-    choix, corrections, accords = lire_fichiers_agent(cible)
+    choix, corrections, accords, estimations = lire_fichiers_agent(cible)
 
     espace_de_travail = travail.trouver_espace(dossier)
     fiche = (espace_de_travail / travail.RESSOURCES / "fiche-entreprise.md"
@@ -1016,12 +1131,14 @@ def _controle(dossier: Path, lot: str, cible: Path) -> dict:
     par_poste: dict[str, list] = {}
     for c in choix:
         par_poste.setdefault(c["poste"], []).append(c)
-    lignes, constats = [], []
+    lignes, constats, estimes = [], [], []
     for poste in postes["postes"]:
-        ligne, constats_poste = _ligne(poste, par_poste.get(poste["id"], []), corrections, accords,
-                                       sources, parametres, type_)
+        ligne, constats_poste, estime = _ligne(poste, par_poste.get(poste["id"], []), corrections,
+                                               accords, sources, parametres, type_)
         lignes.append(ligne)
         constats += constats_poste
+        if estime is not None:
+            estimes.append(estime)
     connus = {poste["id"] for poste in postes["postes"]}
     for poste in dict.fromkeys(c["poste"] for c in choix if c["poste"] not in connus):
         constats.append({"niveau": "alerte", "code": "poste_inconnu", "poste": poste,
@@ -1040,6 +1157,11 @@ def _controle(dossier: Path, lot: str, cible: Path) -> dict:
         constats.append({"niveau": "alerte", "code": "coefficient_bas", "poste": None,
                          "message": "Coefficient de vente inférieur à 1 : les fournitures sont "
                                     "vendues sous leur prix d'achat remisé."})
+    # Arrondi une seule fois, à la fin, sur la somme exacte : il peut différer de la
+    # somme des montants arrondis des lignes.
+    estimations_ht = _arrondi(sum(estimes, Decimal(0))) if estimes else Decimal(0)
+    if estimations_ht > 0:
+        constats.append(_constat_estimations(estimations, estimations_ht, len(estimes)))
     ordre = {code: rang for rang, code in enumerate(_ORDRE_CONSTATS)}
     rang_poste = {poste["id"]: rang for rang, poste in enumerate(postes["postes"])}
     constats.sort(key=lambda c: (c["niveau"] != "bloquant", c["poste"] is not None,
@@ -1059,10 +1181,12 @@ def _controle(dossier: Path, lot: str, cible: Path) -> dict:
                               if ligne["provision"]), Decimal(0)),
         "manque_a_gagner_ht": sum((ligne["manque_a_gagner_ht"] or Decimal(0) for ligne in chiffres),
                                   Decimal(0)),
+        "estimations_ht": estimations_ht,
         "resume": {"postes": len(lignes),
                    "chiffres": sum(ligne["pu_entreprise_ht"] is not None for ligne in chiffres),
                    "pour_memoire": len(lignes) - len(chiffres),
                    "provisions": sum(ligne["provision"] for ligne in chiffres),
+                   "estimations": len(estimes),
                    "bloquants": bloquants, "alertes": len(constats) - bloquants},
         "lignes": lignes, "constats": constats,
     })
@@ -1122,6 +1246,7 @@ _FORMULES = {"achat_fourniture": "=H{n}*I{n}*(1-'Paramètres'!$B$3/100)*'Paramè
              "provision": "=H{n}*I{n}", "pose": "=J{n}*'Paramètres'!$B$2"}
 _STATUTS = {"entreprise": "Prix de l'entreprise",
             "provision": "Provision : prix à confirmer par devis",
+            "estimation": "Provision estimée par l'assistant : prix à confirmer par devis",
             "impose": "PU imposé", "memoire": "Pour mémoire"}
 _A_CONFIRMER = "Prix à confirmer par devis"
 _TITRE_QUESTIONS = "# Questions à l'acheteur – Lot {lot}"
@@ -1196,9 +1321,12 @@ def _regrouper(textes: list[tuple[str, str]]) -> dict[str, dict]:
 
 
 def _lignes_detail(controle: dict, retenu: dict[str, dict],
-                   corrections: dict) -> tuple[list[list], dict[str, tuple[int, int]]]:
+                   corrections: dict, estimations: dict | None
+                   ) -> tuple[list[list], dict[str, tuple[int, int]]]:
     """Lignes de la feuille Détail (une par composant, postes dans l'ordre du
-    bordereau) et, par poste, la première et la dernière de ses lignes."""
+    bordereau) et, par poste, la première et la dernière de ses lignes.
+    `estimations` : l'accord valide sur les estimations de l'assistant ; sans lui,
+    une provision estimée garde la source d'une provision."""
     lignes: list[list] = []
     plages: dict[str, tuple[int, int]] = {}
     for ligne in controle["lignes"]:
@@ -1219,6 +1347,9 @@ def _lignes_detail(controle: dict, retenu: dict[str, dict],
                           f"le {date.fromisoformat(correction['date']):%d/%m/%Y}")
             elif rendu["type"] == "pose":
                 source = f"Heures : {composant['precision']}"
+            elif composant.get("origine") == _ESTIMATION and estimations is not None:
+                source = (f"Estimation de l'assistant, acceptée par {estimations['auteur']} "
+                          f"le {date.fromisoformat(estimations['date']):%d/%m/%Y}")
             else:
                 source = _A_CONFIRMER
             n = len(lignes) + 2
@@ -1232,7 +1363,15 @@ def _lignes_detail(controle: dict, retenu: dict[str, dict],
     return lignes, plages
 
 
-def _statut(ligne: dict) -> str:
+def _estimee(retenu: dict[str, dict], poste: str) -> bool:
+    """Le choix retenu du poste porte une provision estimée par l'assistant."""
+    return any(c.get("origine") == _ESTIMATION
+               for c in retenu.get(poste, {}).get("composants", []))
+
+
+def _statut(ligne: dict, estimee: bool) -> str:
+    """Statut d'une ligne du Bordereau ; `estimee` : elle porte une provision
+    estimée par l'assistant (les prix imposés gardent la priorité)."""
     impose = ligne["prix_impose_ht"]
     if ligne["pour_memoire"]:
         return _STATUTS["memoire"]
@@ -1242,7 +1381,7 @@ def _statut(ligne: dict) -> str:
     if impose is not None and ligne["pu_ht"] == impose:
         return _STATUTS["impose"]
     if ligne["provision"]:
-        return _STATUTS["provision"]
+        return _STATUTS["estimation"] if estimee else _STATUTS["provision"]
     return _STATUTS["entreprise"]
 
 
@@ -1266,7 +1405,7 @@ def _lignes_bordereau(controle: dict, plages: dict[str, tuple[int, int]],
             if ligne["montant_ht"] is not None:
                 montant = f"=ROUND(D{n}*E{n},2)"
         lignes.append([poste, ligne["designation"], ligne["unite"], ligne["quantite"], pu,
-                       montant, impose, justification, _statut(ligne)])
+                       montant, impose, justification, _statut(ligne, _estimee(retenu, poste))])
     if controle["total_ht"] is not None:
         lignes.append(["Total HT", None, None, None, None, f"=SUM(F2:F{len(lignes) + 1})",
                        None, None, None])
@@ -1302,10 +1441,11 @@ def _lignes_hypotheses(controle: dict, retenu: dict[str, dict]) -> list[list]:
 
 
 def _lignes_journal(controle: dict, corrections: dict, accords: list[dict],
-                    precedent) -> list[list]:
+                    estimations: dict | None, precedent) -> list[list]:
     """Une ligne par accord valide puis par correction utilisée (ordre du
     bordereau), puis la ligne `Classeur produit` : total du classeur précédent
-    ou vide, total."""
+    ou vide, total. L'accord sur les estimations de l'assistant vient après les
+    accords de prix imposé et avant les corrections."""
     lignes: list[list] = []
     for ligne in controle["lignes"]:
         poste, impose = ligne["poste"], ligne["prix_impose_ht"]
@@ -1315,6 +1455,12 @@ def _lignes_journal(controle: dict, corrections: dict, accords: list[dict],
             if accord is not None:
                 lignes.append([accord["date"], accord["auteur"], "PU imposé accepté",
                                f"Poste {poste}", ligne["pu_entreprise_ht"], impose])
+    if estimations is not None:
+        n = controle["resume"]["estimations"]
+        lignes.append([estimations["date"], estimations["auteur"],
+                       "Estimations de l'assistant acceptées",
+                       f"{n} provision" + ("" if n == 1 else "s"), None,
+                       controle["estimations_ht"]])
     vues: set[str] = set()
     for ligne in controle["lignes"]:
         for c in ligne["composants"]:
@@ -1376,9 +1522,10 @@ def classeur(dossier: Path, lot: str | None) -> dict:
                   + ("s" if points > 1 else "") + ") : levez-les puis relancez "
                   f"`remporte chiffrage classeur --lot {lot}`.")
         return {"ok": False, "erreur": phrase, "constats": bloquants}
-    choix, corrections, accords = lire_fichiers_agent(cible)
+    choix, corrections, accords, estimations = lire_fichiers_agent(cible)
     retenu = _choix_par_poste(choix)
-    detail, plages = _lignes_detail(controle, retenu, corrections)
+    accord = _accord_estimations(estimations, _decimal(controle["estimations_ht"]))
+    detail, plages = _lignes_detail(controle, retenu, corrections, accord)
     questions, nb_questions = _questions(controle, retenu, lot)
     parametres = controle["parametres"]
     feuilles = {
@@ -1395,7 +1542,7 @@ def classeur(dossier: Path, lot: str | None) -> dict:
         "Détail": detail,
         "Bordereau": _lignes_bordereau(controle, plages, retenu),
         "Hypothèses": _lignes_hypotheses(controle, retenu),
-        "Journal": _lignes_journal(controle, corrections, accords, precedent),
+        "Journal": _lignes_journal(controle, corrections, accords, accord, precedent),
     }
     from openpyxl import Workbook
 
@@ -1417,7 +1564,8 @@ def classeur(dossier: Path, lot: str | None) -> dict:
         "ok": True, "classeur": (cible / NOM_CLASSEUR).relative_to(dossier).as_posix(),
         "questions": (cible / NOM_QUESTIONS).relative_to(dossier).as_posix(),
         "archive": archive.relative_to(dossier).as_posix() if archive is not None else None,
-        **{cle: controle[cle] for cle in ("total_ht", "provisions_ht", "manque_a_gagner_ht")},
+        **{cle: controle[cle] for cle in ("total_ht", "provisions_ht", "manque_a_gagner_ht",
+                                          "estimations_ht")},
         "postes": controle["resume"]["postes"],
         "questions_acheteur": nb_questions, "alertes": controle["resume"]["alertes"],
     }

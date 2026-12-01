@@ -1208,8 +1208,11 @@ def _afficher_controles(resultat: dict) -> None:
             pluriel = "s" if sans_prix > 1 else ""
             incomplet = f" (incomplet : {sans_prix} poste{pluriel} sans prix)"
         total = f"total {chiffrage.montant_fr(resultat['total_ht'])} € HT{incomplet}"
+    estimations = (f", dont estimations de l'assistant "
+                   f"{chiffrage.montant_fr(resultat['estimations_ht'])} € HT"
+                   if resultat["estimations_ht"] > 0 else "")
     print(f"Lot {resultat['lot']} : {total}, dont provisions "
-          f"{chiffrage.montant_fr(resultat['provisions_ht'])} € HT.")
+          f"{chiffrage.montant_fr(resultat['provisions_ht'])} € HT{estimations}.")
     bloquants = [c["message"] for c in resultat["constats"] if c["niveau"] == "bloquant"]
     alertes = [c["message"] for c in resultat["constats"] if c["niveau"] == "alerte"]
     if bloquants:

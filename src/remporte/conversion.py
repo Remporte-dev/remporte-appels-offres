@@ -27,6 +27,8 @@ _PERTE_XLS = ("les formules ne sont pas converties : chaque cellule garde sa der
               "nombre et gras sont repris)")
 _PERTE_DOC = ("la mise en page, les tableaux et les cases à cocher ne sont pas conservés : "
               "seul le texte, paragraphe par paragraphe, est repris")
+_COPIE_SANS_LIBREOFFICE = "Copie convertie par remporte sans LibreOffice"
+_DESCRIPTION_COPIE = f"{_COPIE_SANS_LIBREOFFICE} : formules de l'acheteur perdues."
 
 
 @dataclass
@@ -102,6 +104,7 @@ def _xls_vers_xlsx(source: Path) -> bytes:
     from openpyxl import Workbook
 
     sortie = Workbook()
+    sortie.properties.description = _DESCRIPTION_COPIE   # marque lue par `chiffrage preparer`
     try:
         with xlrd.open_workbook(str(source), formatting_info=True, logfile=io.StringIO()) as classeur:
             if classeur.nsheets:
