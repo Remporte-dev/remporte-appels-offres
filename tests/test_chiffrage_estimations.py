@@ -766,8 +766,8 @@ def test_preparer_xls_sans_libreoffice_demande_de_l_enregistrer_en_xlsx(reponse:
     refuser_preparer(capsys, reponse, "--correspondance", str(corr), bordereau=ancien,
                      erreur=message(str(ancien)))
     monkeypatch.chdir(reponse)
-    refuser_preparer(capsys, reponse, bordereau=Path("dce/DPGF lot 02.xls"),
-                     erreur=message("dce/DPGF lot 02.xls"))
+    relatif_donne = Path("dce/DPGF lot 02.xls")
+    refuser_preparer(capsys, reponse, bordereau=relatif_donne, erreur=message(str(relatif_donne)))
 
 
 def test_conversion_simplifiee_ecrit_la_propriete_description(tmp_path: Path, capsys, monkeypatch):
