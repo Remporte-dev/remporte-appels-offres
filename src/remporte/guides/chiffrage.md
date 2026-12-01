@@ -27,9 +27,15 @@ oubliée, une formule cassée ou un total qui contredit l'acte d'engagement.
 2. **Ne modifie pas la trame** : ni ligne ajoutée, supprimée ou renommée, ni
    onglet, ni formule, ni cellule verrouillée. Remplis seulement les cellules
    prévues pour le candidat.
-3. Demande les prix à l'utilisateur, ou sa grille de prix habituelle s'il en a
-   une ; reporte-les ligne par ligne. Aucune ligne vide : si une ligne ne le
-   concerne pas, suis la consigne du RC, sans l'effacer.
+3. Cherche d'abord les prix de l'entreprise dans sa base
+   (`remporte prix chercher "<désignation>" --unite <unité>`, méthode :
+   `remporte guide prix`). Ses tarifs ou anciens bordereaux ne sont pas encore
+   importés : propose de les importer. Présente chaque prix trouvé avec sa
+   source ; un prix d'achat ne se reporte jamais tel quel (remise,
+   coefficient et temps de pose viennent de l'utilisateur). Faute de prix,
+   demande-le à l'utilisateur. Reporte les prix retenus ligne par ligne.
+   Aucune ligne vide : si une ligne ne le concerne pas, suis la consigne du
+   RC, sans l'effacer.
 4. Vérifie chaque total en le recalculant, et l'arrondi demandé.
 
 ## Contrôler avant de rendre

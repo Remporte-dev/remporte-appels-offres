@@ -12,7 +12,9 @@ l'utilisateur.
 - `ressources/` : les documents de l'entreprise (références, CV,
   certifications, anciens mémoires) et `fiche-entreprise.md`, que tout agent
   lit avant de travailler (`remporte fiche`). Après un ajout de documents :
-  `remporte base indexer`.
+  `remporte base indexer`. `ressources/prix/` : ses tarifs fournisseurs et
+  anciens bordereaux remplis, importés dans la base des prix
+  (`remporte guide prix`).
 - `DCEs/` : un dossier par appel d'offres. `remporte init <DCE.zip>` le crée ;
   dans ce dossier, `remporte etat` dit où en est la réponse et
   `remporte guide <étape>` donne la méthode.
