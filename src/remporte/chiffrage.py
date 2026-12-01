@@ -31,7 +31,7 @@ _OBLIGATOIRES = {"DPGF": ("designation", "prix_unitaire", "quantite"),
                  "BPU": ("designation", "prix_unitaire")}
 _MOTS_ENTETES = {
     "prix_unitaire": "pu|p u|prix unitaire|prix u|prix",
-    "montant": "montant|total|prix total|montant ht",
+    "montant": "montant|total|tot|prix total|prix tot|montant ht",
     "prix_impose": "impose|prix impose|pu impose",
     "numero": "n|no|num|numero|art|article|repere|poste|code",
     "designation": "designation|libelle|description|intitule|ouvrage|nature",
@@ -279,7 +279,9 @@ def _classer(feuillets: list[_Feuillet], type_: str) -> dict:
                 quantite = None
             impose = (prix.lire_montant(cellules["prix_impose"])
                       if "prix_impose" in cellules else None)
-            if textes["prix_unitaire"] and not memoire:
+            # Un 0 laissé par l'acheteur vaut une cellule vide.
+            if textes["prix_unitaire"] and not memoire and prix.lire_montant(
+                    cellules["prix_unitaire"]) != 0:
                 alertes.append(f"Ligne {numero} : la cellule du prix unitaire est déjà remplie "
                                f"dans la pièce de l'acheteur (« {textes['prix_unitaire']} »).")
             unite = textes.get("unite") or None
@@ -298,7 +300,8 @@ def _classer(feuillets: list[_Feuillet], type_: str) -> dict:
         "chapitres": chapitres, "totaux": totaux, "ignorees": ignorees, "alertes": alertes,
         "a_quantifier": a_quantifier if type_ != "BPU" else [],
         "unites_inconnues": [{"poste": p["id"], "unite": p["unite"]}
-                             for p in postes if p["unite_normalisee"] is None],
+                             for p in postes
+                             if p["unite_normalisee"] is None and not p["pour_memoire"]],
         "prix_imposes": [p["id"] for p in postes if p["prix_impose"] is not None],
     }
 

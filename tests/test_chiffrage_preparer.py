@@ -935,3 +935,52 @@ def test_aide_en_francais(capsys):
         assert option in aide, option
     for anglais in ("usage:", "show this help", "positional arguments"):
         assert anglais not in aide, anglais
+
+
+# ---------------------------------------------------------------------------
+# Bordereaux réels : en-tête « PRIX TOT. HT », lignes PM, prix laissé à 0
+# ---------------------------------------------------------------------------
+
+ENTETE_ABREGE = ["N°", "Désignation", "U", "Qté", "P.U. HT", "PRIX TOT. HT"]
+
+
+def test_entete_prix_tot_ht_est_le_montant(reponse: Path, capsys):
+    """« PRIX TOT. HT » est la colonne montant, pas un prix unitaire."""
+    lignes = [ENTETE_ABREGE, ["1.1", "Prise 2P+T", "u", 4, None, "=D2*E2"]]
+    chemin = deposer_bordereau(reponse, lignes)
+    code, donnees = preparer(capsys, reponse, bordereau=chemin)
+    assert code == 0, donnees
+    assert donnees["feuilles"][0]["colonnes_candidates"] == {
+        "prix_unitaire": "E", "montant": "F", "prix_impose": None,
+        "numero": "A", "designation": "B", "unite": "C", "quantite": "D"}
+
+
+def test_poste_pour_memoire_hors_des_unites_inconnues(reponse: Path, capsys):
+    """Un poste PM sans unité, ou avec « PM » en unité, n'est pas une unité à
+    faire reconnaître ; un poste ordinaire à l'unité inconnue le reste."""
+    lignes = [ENTETE,
+              ["1.1", "Raccordement par le concessionnaire", None, "PM", None, None, None],
+              ["1.2", "Sonnerie fournie par le lot 01", "PM", "PM", None, None, None],
+              ["1.3", "Réglage et essais", "Ens. pl.", 1, None, None, None]]
+    chemin = deposer_bordereau(reponse, lignes)
+    corr = ecrire_json(reponse / "corr.json", correspondance(feuilles=[feuille(ligne_entete=1)]))
+    code, donnees = preparer(capsys, reponse, "--correspondance", str(corr), bordereau=chemin)
+    assert code == 0, donnees
+    assert [p["id"] for p in lire_postes(reponse)["postes"] if p["pour_memoire"]] == ["1.1", "1.2"]
+    assert donnees["unites_inconnues"] == [{"poste": "1.3", "unite": "Ens. pl."}]
+
+
+def test_prix_unitaire_a_zero_n_est_pas_deja_rempli(reponse: Path, capsys):
+    """Un 0 laissé par l'acheteur dans la cellule du prix vaut cellule vide ;
+    un vrai prix reste signalé."""
+    lignes = [ENTETE,
+              ["1.1", "Prise 2P+T", "u", 4, 0, None, None],
+              ["1.2", "Interrupteur", "u", 2, "0,00", None, None],
+              ["1.3", "Luminaire", "u", 1, 85, None, None]]
+    chemin = deposer_bordereau(reponse, lignes)
+    corr = ecrire_json(reponse / "corr.json", correspondance(feuilles=[feuille(ligne_entete=1)]))
+    code, donnees = preparer(capsys, reponse, "--correspondance", str(corr), bordereau=chemin)
+    assert code == 0, donnees
+    assert [a for a in donnees["alertes"] if "déjà remplie" in a] == [
+        "Ligne 4 : la cellule du prix unitaire est déjà remplie dans la pièce de l'acheteur "
+        "(« 85 »)."]
