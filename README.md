@@ -80,6 +80,7 @@ lui demandez quelque chose. Vous rouvrez ensuite votre agent pour qu'il le charg
        2026-05-mairie-voirie/   un dossier par appel d'offres
          dce/                   les pièces du DCE
          analyse/               une analyse par lot retenu
+         chiffrage/             le chiffrage de chaque lot retenu
          reponse/               les pièces à remettre
    ```
 

@@ -76,6 +76,7 @@ usted le pide algo. Después vuelve a abrir su agente para que cargue el plugin.
        2026-05-mairie-voirie/   una carpeta por licitación
          dce/                   los documentos del pliego
          analyse/               un análisis por lote elegido
+         chiffrage/             la valoración de cada lote elegido
          reponse/               los documentos que hay que entregar
    ```
 
