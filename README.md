@@ -75,6 +75,7 @@ lui demandez quelque chose. Vous rouvrez ensuite votre agent pour qu'il le charg
    ```
    Remporte/
      ressources/                vos documents et la fiche entreprise
+       prix/                    vos tarifs fournisseurs et anciens bordereaux remplis
      DCEs/
        2026-05-mairie-voirie/   un dossier par appel d'offres
          dce/                   les pièces du DCE
