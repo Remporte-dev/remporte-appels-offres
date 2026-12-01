@@ -231,6 +231,29 @@ def test_chercher_cable_source_complete(espace, capsys):
                for r in donnees["resultats"])
 
 
+def test_import_et_recherche_unites_km_et_piece(espace, capsys):
+    tarif = deposer_tarif(espace, lignes=[
+        ["X001", "Câbles", "Câble fictif", "KM", 973],
+        ["X002", "Câbles", "Embout fictif", "pièce", 12.5],
+    ])
+    corr = fabriquer_correspondance(espace / "corr.json")
+    assert importer_tarif_base(capsys, tarif, corr)["importes"] == 2
+
+    for texte, unite, origine, quantite, prix_ht, unitaire, ligne in [
+        ("câble", "m", "KM", 1000, 973, 0.973, 4),
+        ("embout", "u", "pièce", 1, 12.5, 12.5, 5),
+    ]:
+        code, donnees = run_json(capsys, "prix", "chercher", texte, "--unite", unite, "--json")
+        assert code == 0
+        resultat, = donnees["resultats"]
+        assert resultat["unite"] == unite
+        assert resultat["unite_origine"] == origine
+        assert resultat["quantite_tarifee"] == quantite
+        assert resultat["prix_ht"] == prix_ht
+        assert resultat["prix_unitaire_ht"] == unitaire
+        assert resultat["source"] == {"fichier": tarif.name, "onglet": "Tarif", "ligne": ligne}
+
+
 # ---------------------------------------------------------------------------
 # 3. Filtres de recherche
 # ---------------------------------------------------------------------------

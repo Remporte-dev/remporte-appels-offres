@@ -14,6 +14,7 @@ import shutil
 import sqlite3
 import tempfile
 import unicodedata
+import warnings
 from collections import Counter
 from contextlib import closing, contextmanager, suppress
 from dataclasses import dataclass
@@ -55,8 +56,9 @@ _UNITES = {
     "sac": "sac|sacs",
 }
 _UNITE_NORMALISEE = {
-    forme: unite for unite, formes in _UNITES.items() for forme in formes.split("|")
+    forme: (unite, 1) for unite, formes in _UNITES.items() for forme in formes.split("|")
 }
+_UNITE_NORMALISEE.update(dict.fromkeys(("km", "kml", "kilometre", "kilometres"), ("m", 1000)))
 _CONDUCTEURS = re.compile(
     r"(\d{1,2})\s*[xX×gG*]\s*(\d{1,3}(?:[.,]\d{1,2})?)(?:\s*mm[2²])?",
     re.IGNORECASE,
@@ -94,9 +96,10 @@ def normaliser_unite(texte) -> tuple[str, float] | None:
     forme = _sans_accents(_texte(texte)).replace("²", "2").replace("³", "3")
     forme = re.sub(r"^(?:(?:€?/|le |la |les |par )\s*)+", "", forme).rstrip(". ")
     motif = re.fullmatch(r"(\d+)?\s*(\D.*)", forme)
-    if motif is None or (unite := _UNITE_NORMALISEE.get(motif[2])) is None:
+    if motif is None or (normalisee := _UNITE_NORMALISEE.get(motif[2])) is None:
         return None
-    quantite = float(motif[1] or "1")
+    unite, quantite_unite = normalisee
+    quantite = float(motif[1] or "1") * quantite_unite
     return (unite, quantite) if math.isfinite(quantite) else None
 
 
@@ -344,14 +347,14 @@ def _lire_feuilles(chemin: Path) -> dict[str | None, _Feuille]:
             from openpyxl import load_workbook
 
             feuilles = {}
-            with chemin.open("rb") as fichier, closing(
-                load_workbook(fichier, read_only=True, data_only=True)
-            ) as classeur:
-                for feuille in classeur.worksheets:
-                    if (feuille.max_row or 0) * (feuille.max_column or 0) > budget[0]:
-                        raise _fichier_trop_grand()
-                    feuilles[feuille.title] = _collecter(
-                        feuille.iter_rows(values_only=True), budget)
+            with warnings.catch_warnings(), chemin.open("rb") as fichier:
+                warnings.simplefilter("ignore", UserWarning)
+                with closing(load_workbook(fichier, read_only=True, data_only=True)) as classeur:
+                    for feuille in classeur.worksheets:
+                        if (feuille.max_row or 0) * (feuille.max_column or 0) > budget[0]:
+                            raise _fichier_trop_grand()
+                        feuilles[feuille.title] = _collecter(
+                            feuille.iter_rows(values_only=True), budget)
             return feuilles
         if extension == ".xls":
             import xlrd
@@ -382,15 +385,19 @@ def _motifs_entete(mots: str) -> re.Pattern:
 
 
 _CANDIDATS = {nom: _motifs_entete(mots) for nom, mots in _NOMS_COLONNES.items()}
-_PRIX_EXCLU = _motifs_entete("total|tot|montant|ttc")
+_PRIX_EXCLU = _motifs_entete("total|tot|montant|ttc|page|classe|code|masse")
 
 
 def _colonnes_candidates(cellules: dict) -> dict:
     entetes = {colonne: _mots_entete(texte) for colonne, texte in cellules.items()}
     candidats = {}
     for categorie, motif in _CANDIDATS.items():
-        colonne = next((col for col, texte in entetes.items() if motif.search(texte)
-                        and (categorie != "prix" or not _PRIX_EXCLU.search(texte))), None)
+        colonne = min(
+            (col for col, texte in entetes.items() if motif.search(texte)
+             and (categorie != "prix" or not _PRIX_EXCLU.search(texte))),
+            key=lambda col: motif.fullmatch(entetes[col]) is None,
+            default=None,
+        )
         candidats[categorie] = colonne
         entetes.pop(colonne, None)
     return candidats

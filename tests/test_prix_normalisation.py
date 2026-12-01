@@ -122,6 +122,11 @@ def test_normaliser_unite_formes(texte: str, unite: str):
         ("les 100 m", "m", 100.0),
         ("1000 u", "u", 1000.0),
         ("€/m", "m", 1.0),
+        ("KM", "m", 1000.0),
+        ("Kml", "m", 1000.0),
+        ("kilometre", "m", 1000.0),
+        ("KILOMÈTRES", "m", 1000.0),
+        ("2 km", "m", 2000.0),
     ],
 )
 def test_normaliser_unite_quantite_portee(texte: str, unite: str, quantite: float):
@@ -244,6 +249,36 @@ def test_prix_apercu_json_limite_lignes(espace_prix: Path, capsys):
     donnees = apercu_json(capsys, fichier, "--lignes", "2")
     apercu = donnees["feuilles"][0]["apercu"]
     assert [ligne["ligne"] for ligne in apercu] == [1, 3]
+
+
+@pytest.mark.parametrize("entete_c, entete_e", [
+    ("PAGE TARIF", "TARIF"),
+    ("Tarif indicatif", " TÀRIF. "),
+    ("Tarif page", "Tarif HT"),
+    ("Classe tarif", "Tarif HT"),
+    ("Code tarif", "Tarif HT"),
+    ("Masse tarif", "Tarif HT"),
+])
+def test_prix_apercu_choisit_colonne_tarif(espace_prix, tmp_path, capsys, entete_c, entete_e):
+    chemin = tmp_path / "tarif.xlsx"
+    classeur = Workbook()
+    classeur.active.append(["Réf.", "Désignation", entete_c, "Unité de vente", entete_e])
+    classeur.active.append(["X001", "Câble fictif", 1, "KM", 973])
+    classeur.save(chemin)
+
+    donnees = apercu_json(capsys, chemin)
+    assert donnees["feuilles"][0]["colonnes_candidates"]["prix"] == "E"
+
+
+def test_prix_apercu_garde_un_prix_net_remise(espace_prix, tmp_path, capsys):
+    chemin = tmp_path / "tarif-remise.xlsx"
+    classeur = Workbook()
+    classeur.active.append(["Réf.", "Désignation", "Classe de remise", "Prix net remisé"])
+    classeur.active.append(["X001", "Câble fictif", "A2", 12.5])
+    classeur.save(chemin)
+
+    donnees = apercu_json(capsys, chemin)
+    assert donnees["feuilles"][0]["colonnes_candidates"]["prix"] == "D"
 
 
 # ---------------------------------------------------------------------------

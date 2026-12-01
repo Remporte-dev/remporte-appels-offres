@@ -13,6 +13,7 @@ import io
 import re
 import shutil
 import sys
+import warnings
 import zipfile
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
@@ -606,13 +607,15 @@ def _tableau_vers_md(lignes: list[list[str]]) -> str:
 def _convertir_xlsx(piece: Path) -> Conversion:
     from openpyxl import load_workbook
 
-    # data_only=True : les formules non évaluées donnent leur valeur en cache.
-    classeur = load_workbook(str(piece), read_only=True, data_only=True)
-    try:
-        feuilles = ((f.title, f.iter_rows(values_only=True)) for f in classeur.worksheets)
-        return _tableur_vers_md(piece, feuilles, lambda v: "" if v is None else str(v).strip())
-    finally:
-        classeur.close()
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", UserWarning)
+        # data_only=True : les formules non évaluées donnent leur valeur en cache.
+        classeur = load_workbook(str(piece), read_only=True, data_only=True)
+        try:
+            feuilles = ((f.title, f.iter_rows(values_only=True)) for f in classeur.worksheets)
+            return _tableur_vers_md(piece, feuilles, lambda v: "" if v is None else str(v).strip())
+        finally:
+            classeur.close()
 
 
 def valeur_xls(cellule, datemode: int):
