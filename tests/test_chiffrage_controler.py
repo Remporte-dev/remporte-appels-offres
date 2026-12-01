@@ -73,6 +73,7 @@ PRISE = {"fichier": TARIF, "onglet": "Tarif", "ligne": 5}
 LUMINAIRE = {"fichier": TARIF, "onglet": "Tarif", "ligne": 8}
 SRC_CABLE = f"{TARIF}, onglet Tarif, ligne 4"
 SRC_PRISE = f"{TARIF}, onglet Tarif, ligne 5"
+SRC_LUMINAIRE = f"{TARIF}, onglet Tarif, ligne 8"
 
 PARAMETRES = {"taux_horaire_ht": "48 €", "remise_pct": "30 %", "coefficient": "1,35"}
 LIBELLES = {"taux_horaire_ht": "Taux horaire HT (€) facturé",
@@ -794,7 +795,7 @@ def test_sortie_texte_avec_bloquants_et_alertes(lot: Path, capsys):
     les plus lourds, le fichier des contrôles."""
     donnees = retirer(choix_nominal(), "2.3.4")
     donnees["choix"].append(choix("9.9", [provision(10, "Poste disparu du bordereau.")]))
-    ecrire_json(lot / DOSSIER_LOT / "choix.json", donnees)
+    ecrire_fichiers_de_l_agent(lot, donnees)
     code, texte = controler(capsys, lot, en_json=False)
     assert code == 1
     assert texte.splitlines() == [
@@ -1144,7 +1145,7 @@ def test_seuls_des_prix_de_vente_n_exigent_aucun_parametre(lot: Path, capsys):
     assert [c["code"] for c in constats(resultat) if c["code"].startswith("parametre")] == []
     assert resultat["parametres"] == {"taux_horaire_ht": None, "remise_pct": None,
                                       "coefficient": None}
-    assert resultat["total_ht"] == 7353.0
+    assert resultat["total_ht"] == 7363.0                # 38,50 × 178 + 42,50 × 12
 
 
 def test_quantite_manquante_puis_retenue_au_choix(lot: Path, capsys):
@@ -1183,13 +1184,13 @@ def test_quantite_modifiee_est_une_alerte(lot: Path, capsys):
 
 
 @pytest.mark.parametrize("cas,postes,src", [
-    ("base absente", ACHAT, SRC_CABLE),
-    ("ligne ignorée", ["2.1.1"], SRC_CABLE),
-    ("fichier jamais importé", ["2.1.3"], "tarif-inconnu.xlsx, onglet Tarif, ligne 4"),
-    ("CSV jamais importé", ["2.1.3"], "tarif.csv, ligne 2"),
+    ("base absente", ACHAT, {"2.1.1": SRC_CABLE, "2.1.3": SRC_PRISE, "2.2.1": SRC_LUMINAIRE}),
+    ("ligne ignorée", ["2.1.1"], {"2.1.1": SRC_CABLE}),
+    ("fichier jamais importé", ["2.1.3"], {"2.1.3": "tarif-inconnu.xlsx, onglet Tarif, ligne 4"}),
+    ("CSV jamais importé", ["2.1.3"], {"2.1.3": "tarif.csv, ligne 2"}),
 ])
 def test_source_introuvable_bloque(lot: Path, capsys, monkeypatch, cas: str, postes: list,
-                                   src: str):
+                                   src: dict):
     """Base absente (jamais recréée), ligne retirée du tarif par un réimport,
     fichier ou CSV jamais importé : la source (fichier, onglet, ligne) ne se
     retrouve pas dans la base — bloquant, par poste qui l'utilise."""
@@ -1215,7 +1216,8 @@ def test_source_introuvable_bloque(lot: Path, capsys, monkeypatch, cas: str, pos
     assert [c["poste"] for c in trouves] == postes
     for c in trouves:
         assert c == {"niveau": "bloquant", "code": "source_introuvable", "poste": c["poste"],
-                     "message": f"Poste {c['poste']} : prix introuvable dans la base ({src}). "
+                     "message": f"Poste {c['poste']} : prix introuvable dans la base "
+                                f"({src[c['poste']]}). "
                                 "Le fichier a peut-être été réimporté ou retiré : cherchez "
                                 "de nouveau ce prix (`remporte prix chercher`)."}
     if cas == "base absente":
