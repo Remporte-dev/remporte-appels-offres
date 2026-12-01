@@ -323,6 +323,10 @@ def _construire_parser(classe=None) -> argparse.ArgumentParser:
     pc.add_argument("--correspondance", type=Path, metavar="FICHIER",
                     help="onglet, ligne d'en-tête et colonnes du bordereau (JSON)")
     pc.set_defaults(func=_cmd_chiffrage_preparer)
+    pc = actions.add_parser("controler", parents=[communes, avec_dossier],
+                            help="contrôler les choix de prix du lot et calculer le total")
+    pc.add_argument("--lot", metavar="ID", help="numéro du lot retenu")
+    pc.set_defaults(func=_cmd_chiffrage_controler)
 
     p = sous.add_parser("guide", help="méthode d'une étape (sans argument : liste)")
     p.add_argument("etape", nargs="?", default=None, metavar="ETAPE")
@@ -1163,6 +1167,55 @@ def _afficher_releve(resultat: dict) -> None:
     if resultat["alertes"]:
         print("Alertes : " + " ".join(resultat["alertes"]))
     print(f"Postes : {resultat['fichier']}")
+
+
+def _cmd_chiffrage_controler(args) -> int:
+    dossier, code = _dossier_ou_code(args)
+    if dossier is None:
+        return code
+    resultat = chiffrage.controler(dossier, args.lot)
+    if args.json:
+        _sortie_json(resultat)
+    else:
+        _afficher_controles(resultat)
+    return 0 if resultat["ok"] else 1
+
+
+def _afficher_controles(resultat: dict) -> None:
+    """Total (incomplet s'il manque un prix), points à lever puis à vérifier,
+    cinq postes les plus lourds, fichier des contrôles."""
+    lignes = resultat["lignes"]
+    sans_prix = sum(1 for ligne in lignes if not ligne["pour_memoire"] and ligne["pu_ht"] is None)
+    if resultat["total_ht"] is None:
+        total = "aucun total (BPU sans quantité)"
+    else:
+        incomplet = ""
+        if sans_prix:
+            pluriel = "s" if sans_prix > 1 else ""
+            incomplet = f" (incomplet : {sans_prix} poste{pluriel} sans prix)"
+        total = f"total {chiffrage.montant_fr(resultat['total_ht'])} € HT{incomplet}"
+    print(f"Lot {resultat['lot']} : {total}, dont provisions "
+          f"{chiffrage.montant_fr(resultat['provisions_ht'])} € HT.")
+    bloquants = [c["message"] for c in resultat["constats"] if c["niveau"] == "bloquant"]
+    alertes = [c["message"] for c in resultat["constats"] if c["niveau"] == "alerte"]
+    if bloquants:
+        print("À lever avant le classeur :")
+        for message in bloquants:
+            print(f"- {message}")
+    else:
+        print("Aucun point bloquant.")
+    if alertes:
+        print("À vérifier :")
+        for message in alertes:
+            print(f"- {message}")
+    lourds = sorted((l for l in lignes if l["montant_ht"] is not None),
+                    key=lambda l: -l["montant_ht"])[:5]
+    if lourds:
+        print("Postes les plus lourds :")
+        for ligne in lourds:
+            print(f"- {ligne['poste']} {ligne['designation']} : "
+                  f"{chiffrage.montant_fr(ligne['montant_ht'])} € HT")
+    print(f"Contrôles : {resultat['fichier']}")
 
 
 GUIDES_ANNEXES = {

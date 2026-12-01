@@ -49,3 +49,14 @@ Activités, zones d'intervention, types d'acheteurs servis, en quelques lignes.
 Locaux, matériel, outils, sous-traitants habituels.
 
 <!-- à remplir -->
+
+## Paramètres de chiffrage
+
+Valeurs données par l'entreprise, jamais estimées par l'agent. Le coefficient de vente
+s'applique aux prix d'achat ; le taux horaire aux heures de pose.
+
+| Paramètre | Valeur |
+|---|---|
+| Taux horaire HT (€) facturé | <!-- à remplir --> |
+| Remise matières (%) | <!-- à remplir --> |
+| Coefficient de vente | <!-- à remplir --> |

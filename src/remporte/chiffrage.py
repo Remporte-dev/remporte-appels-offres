@@ -1,21 +1,27 @@
-"""Chiffrage d'un lot : relevé des postes du bordereau de l'acheteur.
+"""Chiffrage d'un lot : relevé des postes du bordereau, contrôle des prix.
 
 Le bordereau est de forme libre. L'agent propose une correspondance (onglet,
 ligne d'en-tête, colonnes) que le CLI vérifie ; les postes sont ensuite relevés
-dans `chiffrage/lot-<ID>/postes.json`. Les fichiers écrits par l'agent
-(choix.json, arbitrages-prix.json, prix-corriges.json) ne sont jamais touchés.
+dans `chiffrage/lot-<ID>/postes.json`. L'agent écrit ensuite ses choix de prix
+(choix.json, arbitrages-prix.json, prix-corriges.json) : `controler` les
+contrôle, relit la base des prix en lecture seule, calcule chaque ligne et le
+total dans `controles.json`. Les fichiers écrits par l'agent ne sont jamais
+touchés.
 """
 
 from __future__ import annotations
 
+import hashlib
 import json
+import math
 import re
 from collections import Counter
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime
+from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
 
-from remporte import ecritures, espace, lots, prix
+from remporte import ecritures, espace, lots, prix, recherche, travail
 
 TYPES = ("DPGF", "DQE", "BPU")
 _COLONNES = ("numero", "designation", "unite", "quantite", "prix_unitaire", "montant",
@@ -336,3 +342,727 @@ def preparer(dossier: Path, lot: str | None, bordereau: str | None,
                                         "prix_imposes", "alertes")},
         "choix_existants": (cible / "choix.json").exists(),
     }
+
+
+# ---------------------------------------------------------------------------
+# Paramètres de chiffrage (fiche entreprise)
+# ---------------------------------------------------------------------------
+
+_PARAMETRES = {"taux_horaire_ht": "taux horaire HT", "remise_pct": "remise matières",
+               "coefficient": "coefficient de vente"}      # libellés des constats
+_PREFIXES = {"taux_horaire_ht": "taux horaire", "remise_pct": "remise",
+             "coefficient": "coefficient"}                  # débuts de libellés, sans accents
+_BORNES = {"taux_horaire_ht": lambda v: v > 0, "remise_pct": lambda v: 0 <= v < 100,
+           "coefficient": lambda v: v > 0}
+_TITRE = re.compile(r"#{1,6}(?:\s|$)")
+
+
+def lire_parametres(texte_fiche: str) -> dict:
+    """Paramètres de chiffrage de la section « Paramètres de chiffrage » de la
+    fiche entreprise : `taux_horaire_ht`, `remise_pct` (pourcentage),
+    `coefficient` ; `None` pour un paramètre absent ou illisible (la première
+    ligne reconnue de chaque paramètre fait foi, hors bornes il est lu tel quel
+    et refusé par `controler`)."""
+    parametres: dict = dict.fromkeys(_PARAMETRES)
+    vus: set[str] = set()
+    dans_section = False
+    for ligne in texte_fiche.splitlines():
+        if _TITRE.match(ligne):
+            titre = prix._sans_accents(ligne.lstrip("#").strip())
+            dans_section = titre == "parametres de chiffrage"
+            continue
+        if not dans_section or not ligne.lstrip().startswith("|"):
+            continue
+        cellules = [cellule.strip() for cellule in ligne.strip().strip("|").split("|")]
+        if len(cellules) < 2:
+            continue
+        libelle = prix._sans_accents(cellules[0])
+        for cle, debut in _PREFIXES.items():
+            if libelle.startswith(debut) and cle not in vus:
+                vus.add(cle)
+                valeur = re.sub(r"<!--.*?-->", "", cellules[1]).replace("%", "").replace("€", "")
+                parametres[cle] = prix.lire_montant(valeur)
+    return parametres
+
+
+# ---------------------------------------------------------------------------
+# Fichiers écrits par l'agent : choix.json, prix-corriges.json, arbitrages-prix.json
+# ---------------------------------------------------------------------------
+
+FICHIERS_AGENT = ("choix.json", "prix-corriges.json", "arbitrages-prix.json")
+
+
+def _texte(valeur) -> bool:
+    return isinstance(valeur, str) and bool(valeur.strip())
+
+
+def _texte_ou_null(valeur) -> bool:
+    return valeur is None or isinstance(valeur, str)
+
+
+def _nombre(valeur) -> bool:
+    return type(valeur) in (int, float) and math.isfinite(valeur)
+
+
+def _positif(valeur) -> bool:
+    return _nombre(valeur) and valeur > 0
+
+
+def _source_valide(valeur) -> bool:
+    return (isinstance(valeur, dict) and _texte(valeur.get("fichier"))
+            and (valeur.get("onglet") is None or isinstance(valeur["onglet"], str))
+            and type(valeur.get("ligne")) is int and valeur["ligne"] >= 1)
+
+
+def _date_iso(valeur) -> bool:
+    if not isinstance(valeur, str) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", valeur):
+        return False
+    try:
+        date.fromisoformat(valeur)
+    except ValueError:
+        return False
+    return True
+
+
+def _origine(*valeurs: str):
+    return lambda v: v in valeurs
+
+
+def _facultatif_positif(valeur) -> bool:
+    return valeur is None or _positif(valeur)
+
+
+_COMPOSANTS = {  # type : (champs obligatoires, champs reconnus et leur règle)
+    "prix": (("source", "designation", "prix_unitaire_ht"),
+             {"source": _source_valide, "designation": _texte, "prix_unitaire_ht": _positif,
+              "quantite_par_ouvrage": _facultatif_positif, "hypothese": _texte_ou_null}),
+    "prix_corrige": (("correction",),
+                     {"correction": _texte, "quantite_par_ouvrage": _facultatif_positif,
+                      "hypothese": _texte_ou_null}),
+    "pose": (("heures", "origine", "precision"),
+             {"heures": _positif, "origine": _origine("utilisateur", "ancien_bordereau"),
+              "precision": _texte}),
+    "provision": (("montant_ht", "hypothese", "origine", "precision"),
+                  {"montant_ht": _positif, "hypothese": lambda v: isinstance(v, str),
+                   "origine": _origine("utilisateur", "prix_voisin"), "precision": _texte,
+                   "source": lambda v: v is None or _source_valide(v),
+                   "quantite_par_ouvrage": _facultatif_positif}),
+}
+
+
+def _refus(nom: str, entite: str):
+    def refuser(champ: str) -> None:
+        raise espace.Erreur(f"{nom}, {entite} : {champ} manquant ou invalide.")
+    return refuser
+
+
+def _lire_json(chemin: Path, nom: str, liste: str) -> dict:
+    """Un fichier JSON de l'agent : objet avec `version` 1 et la liste attendue."""
+    try:
+        donnees = json.loads(chemin.read_text(encoding="utf-8-sig"))
+    except json.JSONDecodeError as erreur:
+        raise espace.Erreur(f"{nom} illisible : contenu invalide à la ligne "
+                            f"{erreur.lineno}.") from None
+    except (OSError, RecursionError):
+        raise espace.Erreur(f"{nom} illisible : fichier illisible.") from None
+    except ValueError:
+        raise espace.Erreur(f"{nom} illisible : contenu invalide.") from None
+    if not isinstance(donnees, dict) or not isinstance(donnees.get(liste), list):
+        raise espace.Erreur(f"{nom} : la liste « {liste} » manque.")
+    if type(donnees.get("version")) is not int or donnees["version"] != 1:
+        raise espace.Erreur(f"{nom} : version 1 attendue.")
+    return donnees
+
+
+def _valider_composant(composant, refuser) -> None:
+    if not isinstance(composant, dict):
+        refuser("composant")
+    if composant.get("type") not in _COMPOSANTS:
+        refuser("type")
+    obligatoires, regles = _COMPOSANTS[composant["type"]]
+    for cle, valeur in composant.items():          # dans l'ordre du fichier
+        if cle != "type" and cle in regles and not regles[cle](valeur):
+            refuser(cle)
+    for cle in obligatoires:
+        if cle not in composant:
+            refuser(cle)
+
+
+def _valider_choix(donnees: dict) -> list[dict]:
+    """Les choix de `choix.json` ; le premier défaut du fichier est rendu."""
+    for rang, choix in enumerate(donnees["choix"], 1):
+        poste = choix.get("poste") if isinstance(choix, dict) else None
+        refuser = _refus("choix.json", f"poste {poste}" if _texte(poste) else f"choix {rang}")
+        if not isinstance(choix, dict):
+            refuser("choix")
+        if not _texte(poste):
+            refuser("poste")
+        if not isinstance(choix.get("composants"), list):
+            refuser("composants")
+        for composant in choix["composants"]:
+            _valider_composant(composant, refuser)
+        quantite = choix.get("quantite")
+        if quantite is not None and not _positif(quantite):
+            refuser("quantite")
+        origine = choix.get("origine_quantite")
+        if quantite is not None and not _texte(origine):
+            refuser("origine_quantite")
+        if not isinstance(choix.get("justification"), str):
+            refuser("justification")
+        question = choix.get("question_acheteur")
+        if question is not None and not (
+                isinstance(question, dict)
+                and all(isinstance(question.get(cle), str) for cle in ("question", "hypothese")
+                        if cle in question)):
+            refuser("question_acheteur")
+    return donnees["choix"]
+
+
+def _valider_corrections(donnees: dict) -> dict:
+    """Corrections de `prix-corriges.json`, par identifiant."""
+    regles = (("id", _texte), ("designation", _texte),
+              ("unite", lambda v: prix.normaliser_unite(v) is not None),
+              ("prix_unitaire_ht", _positif), ("nature", lambda v: v in prix._NATURES),
+              ("auteur", _texte), ("date", _date_iso))
+    corrections = {}
+    for rang, correction in enumerate(donnees["corrections"], 1):
+        identifiant = correction.get("id") if isinstance(correction, dict) else None
+        refuser = _refus("prix-corriges.json", f"correction {identifiant}" if _texte(identifiant)
+                         else f"correction {rang}")
+        if not isinstance(correction, dict):
+            refuser("correction")
+        for cle, valide in regles:
+            if not valide(correction.get(cle)) or (cle == "id" and correction["id"] in corrections):
+                refuser(cle)
+        corrections[correction["id"]] = correction
+    return corrections
+
+
+def _valider_accords(donnees: dict) -> list[dict]:
+    """Accords de `arbitrages-prix.json` ; leur validité se juge au contrôle."""
+    regles = (("poste", _texte), ("prix_impose_ht", _nombre),
+              ("reponse", lambda v: isinstance(v, str)), ("auteur", lambda v: isinstance(v, str)),
+              ("date", _date_iso))
+    for rang, accord in enumerate(donnees["accords"], 1):
+        poste = accord.get("poste") if isinstance(accord, dict) else None
+        refuser = _refus("arbitrages-prix.json",
+                         f"accord {poste}" if _texte(poste) else f"accord {rang}")
+        if not isinstance(accord, dict):
+            refuser("accord")
+        for cle, valide in regles:
+            if not valide(accord.get(cle)):
+                refuser(cle)
+    return donnees["accords"]
+
+
+def lire_fichiers_agent(cible: Path) -> tuple[list[dict], dict, list[dict]]:
+    """Choix, corrections et accords du dossier du lot ; les deux derniers
+    fichiers sont facultatifs."""
+    choix = _valider_choix(_lire_json(cible / "choix.json", "choix.json", "choix"))
+    chemin = cible / "prix-corriges.json"
+    corrections = (_valider_corrections(_lire_json(chemin, "prix-corriges.json", "corrections"))
+                   if chemin.is_file() else {})
+    chemin = cible / "arbitrages-prix.json"
+    accords = (_valider_accords(_lire_json(chemin, "arbitrages-prix.json", "accords"))
+               if chemin.is_file() else [])
+    return choix, corrections, accords
+
+
+# ---------------------------------------------------------------------------
+# Nombres : calcul en Decimal, affichage français
+# ---------------------------------------------------------------------------
+
+def _arrondi(valeur: Decimal, pas: str = "0.01") -> Decimal:
+    return valeur.quantize(Decimal(pas), rounding=ROUND_HALF_UP)
+
+
+def _decimal(valeur) -> Decimal:
+    return Decimal(str(valeur))
+
+
+def _grouper(entiere: str) -> str:
+    signe = "-" if entiere.startswith("-") else ""
+    groupes = []
+    while len(entiere) > 3:
+        groupes.insert(0, entiere[-3:])
+        entiere = entiere[:len(entiere) - 3]
+    return signe + " ".join([entiere.lstrip("-"), *groupes])
+
+
+def montant_fr(valeur) -> str:
+    """`1 234,56` : arrondi au centime, virgule, espace entre les milliers."""
+    entiere, _, decimale = format(_arrondi(_decimal(valeur)), "f").partition(".")
+    return f"{_grouper(entiere)},{decimale}"
+
+
+def _pu_fr(valeur: Decimal) -> str:
+    """Prix unitaire : au moins deux décimales, quatre au plus (`1,40`, `1,125`)."""
+    entiere, _, decimale = format(_arrondi(valeur, "0.0001"), "f").partition(".")
+    decimale = decimale.rstrip("0")
+    decimale = (decimale + "00")[:max(2, len(decimale))]
+    return f"{_grouper(entiere)},{decimale}"
+
+
+def _nombre_fr(valeur) -> str:
+    """Quantité ou paramètre : quatre décimales au plus, sans zéro utile."""
+    texte = format(_arrondi(_decimal(valeur), "0.0001"), "f")
+    if "." in texte:
+        texte = texte.rstrip("0").rstrip(".")
+    return texte.replace(".", ",")
+
+
+def _citer(source: dict) -> str:
+    """`<fichier>, onglet <onglet>, ligne <N>` (`<fichier>, ligne <N>` pour un CSV)."""
+    ligne = prix.citer_ligne(source["onglet"], source["ligne"])
+    return f"{source['fichier']}, " + (f"onglet {ligne}" if source["onglet"] is not None else ligne)
+
+
+def _norm(texte) -> str:
+    return prix._sans_accents(prix._texte(texte))
+
+
+# ---------------------------------------------------------------------------
+# Base des prix : relecture en lecture seule
+# ---------------------------------------------------------------------------
+
+def _lire_sources(base: Path | None, dossier_prix: Path | None, cles: set[tuple]) -> dict:
+    """Lignes de la base désignées par les sources des choix (fichier, onglet,
+    ligne), avec l'état « modifiée depuis l'import » de leur fichier. `{}` sans
+    base lisible : la base n'est jamais recréée ni migrée ici."""
+    if base is None:
+        return {}
+    lignes = {}
+    try:
+        with prix._connexion(base, lecture_seule=True) as connexion:
+            if prix._version(connexion) == 1:
+                for cle in cles:
+                    trouve = connexion.execute(
+                        """SELECT p.designation, p.reference, p.unite, p.nature, p.prix_unitaire_ht,
+                                  p.date_tarif, s.taille, s.mtime_ns
+                           FROM prix p JOIN sources s ON s.id = p.source_id
+                           WHERE s.fichier = ? AND p.onglet IS ? AND p.ligne = ?""", cle,
+                    ).fetchone()
+                    if trouve is not None:
+                        lignes[cle] = dict(trouve)
+    except espace.Erreur:
+        return {}
+    for (fichier, _, _), ligne in lignes.items():
+        ligne["fichier"] = fichier
+        ligne["modifiee"] = (dossier_prix is not None
+                             and prix._source_modifiee(dossier_prix / fichier, ligne["taille"],
+                                                       ligne["mtime_ns"]))
+    return lignes
+
+
+def _cle(source: dict) -> tuple:
+    return source["fichier"], source["onglet"], source["ligne"]
+
+
+# ---------------------------------------------------------------------------
+# Contrôle d'un poste
+# ---------------------------------------------------------------------------
+
+_ORDRE_CONSTATS = (
+    "bordereau_modifie", "sans_prix", "prix_nul", "choix_en_double", "poste_inconnu",
+    "sans_justification", "provision_sans_hypothese", "provision_sans_origine",
+    "unite_incompatible", "unite_poste_inconnue", "fourni_pose_avec_pose", "parametre_manquant",
+    "parametre_invalide", "quantite_manquante", "quantite_modifiee", "source_introuvable",
+    "source_changee", "prix_different_source", "correction_inconnue", "source_modifiee",
+    "tarif_ancien", "prix_impose_sans_accord", "accord_invalide", "prix_impose_accepte",
+    "question_sans_hypothese", "coefficient_bas", "pour_memoire_chiffre",
+)
+_ACCORD = re.compile(r"accepter le pu imposé de (?P<montant>.+?) €(?: ht)? pour ce lot")
+_ECART = Decimal("0.0001")
+
+
+def _motif_accord(accord: dict, impose: Decimal) -> str | None:
+    """Pourquoi un accord ne vaut pas pour ce prix imposé ; `None` s'il est valide."""
+    if _arrondi(_decimal(accord["prix_impose_ht"])) != _arrondi(impose):
+        return f"il porte sur {montant_fr(accord['prix_impose_ht'])} € HT"
+    phrase = re.sub(r"\s+", " ", accord["reponse"].replace("\u00a0", " ").replace("\u202f", " "))
+    phrase = phrase.lower().strip()
+    phrase = phrase[:-1].rstrip() if phrase.endswith(".") else phrase
+    correspondance = _ACCORD.fullmatch(phrase)
+    montant = prix.lire_montant(correspondance["montant"]) if correspondance else None
+    if montant is None or _arrondi(_decimal(montant)) != _arrondi(impose):
+        phrase_attendue = f"Accepter le PU imposé de {montant_fr(impose)} € pour ce lot."
+        return f"la phrase attendue est « {phrase_attendue} »"
+    if not accord["auteur"].strip():
+        return "l'auteur manque"
+    return None
+
+
+def _ligne(poste: dict, choix: list[dict], corrections: dict, accords: list[dict], sources: dict,
+           parametres: dict, type_: str) -> tuple[dict, list[dict]]:
+    """La ligne de contrôle d'un poste : composants vendus en Decimal, prix de
+    l'entreprise arrondi au centime, prix imposé et accord, montant ; et ses
+    constats, dans l'ordre où ils se présentent."""
+    identifiant = poste["id"]
+    memoire = bool(poste.get("pour_memoire"))
+    constats: list[dict] = []
+    vus: set[tuple] = set()
+
+    def constat(niveau: str, code: str, message: str) -> None:
+        if (code, message) not in vus:
+            vus.add((code, message))
+            constats.append({"niveau": niveau, "code": code, "poste": identifiant,
+                             "message": f"Poste {identifiant} : {message}"})
+
+    def parametre(cle: str) -> Decimal | None:
+        valeur = parametres[cle]
+        libelle = _PARAMETRES[cle]
+        if valeur is None:
+            constat("bloquant", "parametre_manquant",
+                    f"paramètre manquant : {libelle}. Demandez-le à l'utilisateur et complétez "
+                    "la section « Paramètres de chiffrage » de la fiche entreprise.")
+        elif not _BORNES[cle](valeur):
+            constat("bloquant", "parametre_invalide",
+                    f"paramètre invalide dans la fiche entreprise : {libelle} = "
+                    f"{_nombre_fr(valeur)}.")
+        else:
+            return _decimal(valeur)
+        return None
+
+    def vente(nature: str, pu: Decimal, quantite: Decimal) -> Decimal | None:
+        """Prix de vente unitaire du composant, sans arrondi intermédiaire."""
+        if nature in ("vente_fourniture", "vente_fourni_pose"):
+            return pu * quantite
+        remise = parametre("remise_pct") if nature == "achat_fourniture" else Decimal(0)
+        coefficient = parametre("coefficient")
+        if remise is None or coefficient is None:
+            return None
+        return pu * (1 - remise / 100) * coefficient * quantite
+
+    def alertes_source(base: dict) -> None:
+        if base["modifiee"]:
+            constat("alerte", "source_modifiee",
+                    f"{base['fichier']} a changé depuis son import : réimportez-le "
+                    "(`remporte prix importer`) puis relancez le contrôle.")
+        if base["date_tarif"] and (alerte := prix._alerte(base["date_tarif"])):
+            constat("alerte", "tarif_ancien", alerte)
+
+    retenu = choix[0] if choix else None
+    if len(choix) > 1:
+        constat("bloquant", "choix_en_double", "deux choix pour ce poste : n'en gardez qu'un.")
+    if retenu is not None:
+        if not retenu["justification"].strip():
+            constat("bloquant", "sans_justification",
+                    "dites pourquoi ce prix a été retenu (justification).")
+        question = retenu["question_acheteur"]
+        if question is not None and not (question.get("question", "").strip()
+                                         and question.get("hypothese", "").strip()):
+            constat("bloquant", "question_sans_hypothese",
+                    "question à l'acheteur sans hypothèse retenue en attendant sa réponse.")
+    if (retenu is None and not memoire) or (retenu is not None and not retenu["composants"]):
+        constat("bloquant", "sans_prix",
+                f"aucun prix ni provision pour « {poste['designation']} ». "
+                "Une absence de prix ne peut pas devenir zéro.")
+    quantite = poste.get("quantite")
+    if retenu is not None and retenu["quantite"] is not None:
+        if quantite is not None and _decimal(retenu["quantite"]) != _decimal(quantite):
+            constat("alerte", "quantite_modifiee",
+                    f"quantité retenue {_nombre_fr(retenu['quantite'])} au lieu de "
+                    f"{_nombre_fr(quantite)} au bordereau ({retenu['origine_quantite']}).")
+        quantite = retenu["quantite"]
+    elif quantite is None and not memoire and type_ != "BPU":
+        constat("bloquant", "quantite_manquante",
+                "quantité absente du bordereau : indiquez la quantité retenue et son origine.")
+
+    composants, ventes = [], []
+    provision = fourni_pose = avec_pose = False
+    for composant in retenu["composants"] if retenu is not None else ():
+        explicite = composant.get("quantite_par_ouvrage")
+        quantite_ouvrage = _decimal(explicite) if explicite is not None else Decimal(1)
+        rendu = {"type": composant["type"], "libelle": None, "nature": None, "reference": None,
+                 "unite": None, "source": None, "date_tarif": None, "prix_source_ht": None,
+                 "quantite_par_ouvrage": None, "heures": None, "vente_ht": None,
+                 "hypothese": composant.get("hypothese")}
+        prix_vente = unite = None
+        hypothese = composant.get("hypothese") or ""
+        if composant["type"] == "prix":
+            source = composant["source"]
+            rendu.update(libelle=composant["designation"], source=dict(source),
+                         quantite_par_ouvrage=quantite_ouvrage)
+            base = sources.get(_cle(source))
+            if base is None:
+                constat("bloquant", "source_introuvable",
+                        f"prix introuvable dans la base ({_citer(source)}). Le fichier a "
+                        "peut-être "
+                        "été réimporté ou retiré : cherchez de nouveau ce prix "
+                        "(`remporte prix chercher`).")
+            elif _norm(base["designation"]) != _norm(composant["designation"]):
+                constat("bloquant", "source_changee",
+                        f"la ligne {source['ligne']} de {source['fichier']} ne porte plus "
+                        f"« {composant['designation']} » mais « {base['designation']} » : "
+                        "cherchez de nouveau ce prix.")
+            else:
+                prix_vente = _decimal(composant["prix_unitaire_ht"])
+                prix_base = _decimal(base["prix_unitaire_ht"])
+                if abs(prix_vente - prix_base) >= _ECART:
+                    niveau = "alerte" if hypothese.strip() else "bloquant"
+                    constat(niveau, "prix_different_source",
+                            f"prix appliqué {_pu_fr(prix_vente)} € HT au lieu de "
+                            f"{_pu_fr(prix_base)} € HT ({_citer(source)}) "
+                            + (f": {hypothese}." if niveau == "alerte" else "sans hypothèse."))
+                rendu.update(nature=base["nature"], reference=base["reference"],
+                             unite=base["unite"], date_tarif=base["date_tarif"],
+                             prix_source_ht=prix_vente)
+                unite = base["unite"]
+                prix_vente = vente(base["nature"], prix_vente, quantite_ouvrage)
+                alertes_source(base)
+        elif composant["type"] == "prix_corrige":
+            rendu.update(source={"correction": composant["correction"]},
+                         quantite_par_ouvrage=quantite_ouvrage)
+            correction = corrections.get(composant["correction"])
+            if correction is None:
+                constat("bloquant", "correction_inconnue",
+                        f"correction de prix inconnue : {composant['correction']}.")
+            else:
+                prix_vente = _decimal(correction["prix_unitaire_ht"])
+                rendu.update(libelle=correction["designation"], nature=correction["nature"],
+                             unite=prix.normaliser_unite(correction["unite"])[0],
+                             date_tarif=correction["date"], prix_source_ht=prix_vente)
+                unite = rendu["unite"]
+                prix_vente = vente(correction["nature"], prix_vente, quantite_ouvrage)
+        elif composant["type"] == "pose":
+            rendu.update(libelle="Pose", nature="pose", heures=composant["heures"])
+            taux = parametre("taux_horaire_ht")
+            if taux is not None:
+                prix_vente = _decimal(composant["heures"]) * taux
+            avec_pose = True
+        else:
+            rendu.update(libelle="Provision", nature="provision",
+                         prix_source_ht=_decimal(composant["montant_ht"]),
+                         source=dict(composant["source"]) if composant.get("source") else None,
+                         quantite_par_ouvrage=quantite_ouvrage)
+            provision = True
+            if not composant["hypothese"].strip():
+                constat("bloquant", "provision_sans_hypothese",
+                        "provision sans hypothèse : écrivez ce qu'elle suppose, elle reste un "
+                        "prix à confirmer par devis.")
+            if composant["origine"] == "prix_voisin":
+                base = sources.get(_cle(composant["source"])) if composant.get("source") else None
+                if base is None:
+                    constat("bloquant", "provision_sans_origine",
+                            "provision sans origine : indiquez le prix voisin de la base qui la "
+                            "fonde, ou le montant donné par l'utilisateur.")
+                else:
+                    alertes_source(base)
+            prix_vente = _decimal(composant["montant_ht"]) * quantite_ouvrage
+        if composant["type"] in ("prix", "prix_corrige") and explicite is None:
+            if poste.get("unite_normalisee") is None:
+                constat("bloquant", "unite_poste_inconnue",
+                        f"unité du bordereau non reconnue (« {poste.get('unite') or 'sans unité'} "
+                        "») : indiquez la quantité par ouvrage de chaque prix, ou retenez une "
+                        "provision.")
+            elif unite is not None and unite != poste["unite_normalisee"]:
+                src = (_citer(composant["source"]) if composant["type"] == "prix"
+                       else f"prix corrigé {composant['correction']}")
+                constat("bloquant", "unite_incompatible",
+                        f"unité incompatible : poste en {poste['unite_normalisee']}, prix en "
+                        f"{unite} "
+                        f"({src}). Si ce prix n'est qu'une partie de l'ouvrage, indiquez sa "
+                        "quantité par ouvrage.")
+        fourni_pose |= bool(rendu["nature"] and rendu["nature"].endswith("_fourni_pose"))
+        rendu["vente_ht"] = None if prix_vente is None else _arrondi(prix_vente, "0.000001")
+        composants.append(rendu)
+        ventes.append(prix_vente)
+
+    if fourni_pose and avec_pose:
+        constat("bloquant", "fourni_pose_avec_pose", "Le fourni-posé comprend déjà la pose.")
+    if ventes and all(v is not None for v in ventes) and not (fourni_pose and avec_pose):
+        pu = _arrondi(sum(ventes, Decimal(0)))
+    else:
+        pu = None
+    if pu == 0:
+        constat("bloquant", "prix_nul",
+                "prix unitaire nul. Une absence de prix ne peut pas devenir zéro.")
+
+    impose = poste.get("prix_impose")
+    pu_ht, manque = pu, None
+    if pu is not None and impose is not None and not memoire:
+        impose = _decimal(impose)
+        if impose >= pu:
+            pu_ht = impose
+        else:
+            ecart = pu - impose
+            manquant = _arrondi(ecart * _decimal(quantite)) if quantite is not None else None
+            unite_poste = poste.get("unite") or ""
+            perte = (f"manque à gagner {montant_fr(manquant)} € HT" if manquant is not None
+                     else f"écart de {montant_fr(ecart)} € HT par {unite_poste}".rstrip())
+            sur = (f"{perte} sur {_nombre_fr(quantite)} {unite_poste}".rstrip()
+                   if quantite is not None else perte)
+            retenu_accord = None
+            for accord in (a for a in accords if a["poste"] == identifiant):
+                motif = _motif_accord(accord, impose)
+                if motif is None:
+                    retenu_accord = accord
+                    break
+                constat("bloquant", "accord_invalide",
+                        f"l'accord enregistré ne vaut pas pour le prix imposé de "
+                        f"{montant_fr(impose)} € HT : {motif}.")
+            if retenu_accord is None:
+                constat("bloquant", "prix_impose_sans_accord",
+                        f"prix imposé par l'acheteur de {montant_fr(impose)} € HT inférieur à "
+                        f"votre prix de {montant_fr(pu)} € HT : {sur}. Pour l'accepter, "
+                        "l'utilisateur "
+                        f"écrit « Accepter le PU imposé de {montant_fr(impose)} € pour ce lot. »")
+            else:
+                pu_ht, manque = impose, manquant
+                constats.append({
+                    "niveau": "alerte", "code": "prix_impose_accepte", "poste": identifiant,
+                    "message": f"PU imposé de {montant_fr(impose)} € HT accepté par "
+                               f"{retenu_accord['auteur']} le "
+                               f"{date.fromisoformat(retenu_accord['date']):%d/%m/%Y} : {perte}.",
+                })
+    montant = (None if pu_ht is None or quantite is None or memoire
+               else _arrondi(pu_ht * _decimal(quantite)))
+    if memoire and retenu is not None and retenu["composants"]:
+        constat("alerte", "pour_memoire_chiffre",
+                "poste pour mémoire chiffré : vérifiez que l'acheteur attend un prix.")
+    bloques = any(c["niveau"] == "bloquant" for c in constats)
+    statut = ("bloque" if bloques else "pour_memoire" if memoire
+              else "alerte" if constats else "ok")
+    ligne = {"poste": identifiant, "designation": poste["designation"], "unite": poste.get("unite"),
+             "quantite": quantite, "pour_memoire": memoire, "pu_entreprise_ht": pu,
+             "prix_impose_ht": poste.get("prix_impose"), "pu_ht": pu_ht, "montant_ht": montant,
+             "manque_a_gagner_ht": manque, "provision": provision, "statut": statut,
+             "composants": composants}
+    return ligne, constats
+
+
+# ---------------------------------------------------------------------------
+# Contrôle du lot
+# ---------------------------------------------------------------------------
+
+def _nombres(valeur):
+    """Les Decimal deviennent des nombres JSON (2 décimales au plus, 6 pour les
+    ventes unitaires) ; le reste est inchangé."""
+    if isinstance(valeur, Decimal):
+        return float(valeur)
+    if isinstance(valeur, dict):
+        return {cle: _nombres(v) for cle, v in valeur.items()}
+    if isinstance(valeur, list):
+        return [_nombres(v) for v in valeur]
+    return valeur
+
+
+def _lire_postes(cible: Path, lot: str) -> dict:
+    try:
+        postes = json.loads((cible / "postes.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError, RecursionError):
+        postes = None
+    if not isinstance(postes, dict) or not isinstance(postes.get("postes"), list):
+        raise espace.Erreur(f"postes.json illisible : relevez à nouveau les postes du lot {lot} "
+                            "avec `remporte chiffrage preparer --lot "
+                            f"{lot} --bordereau <fichier>`.")
+    return postes
+
+
+def _bordereau_modifie(dossier: Path, postes: dict) -> bool:
+    bordereau = dossier / str(postes.get("bordereau", ""))
+    try:
+        return not bordereau.is_file() or prix._empreinte(bordereau) != postes.get("empreinte")
+    except OSError:
+        return True
+
+
+def controler(dossier: Path, lot: str | None) -> dict:
+    """Contrôle les choix de prix du lot, calcule chaque ligne et le total, écrit
+    `chiffrage/lot-<ID>/controles.json` (même quand un contrôle bloque). Rend le
+    contenu de ce fichier, précédé de `ok`, `fichier` et, sur un blocage, du
+    message `erreur` ; code 1 alors."""
+    _controler_lot(dossier, lot)
+    cible = dossier_lot(dossier, lot)
+    if any(p.is_symlink() or (p.exists() and not p.is_file())
+           for p in (cible / nom for nom in FICHIERS_AGENT)):
+        raise espace.Erreur(f"Le dossier de chiffrage du lot {lot} est inaccessible.")
+    if not (cible / "postes.json").is_file():
+        raise espace.Erreur(f"Relevez d'abord les postes du lot {lot} avec "
+                            f"`remporte chiffrage preparer --lot {lot} --bordereau <fichier>`.")
+    if not (cible / "choix.json").is_file():
+        raise espace.Erreur(f"Écrivez d'abord les choix de prix du lot {lot} dans "
+                            f"chiffrage/lot-{lot}/choix.json (`remporte guide chiffrage`).")
+    postes = _lire_postes(cible, lot)
+    choix, corrections, accords = lire_fichiers_agent(cible)
+
+    espace_de_travail = travail.trouver_espace(dossier)
+    fiche = (espace_de_travail / travail.RESSOURCES / "fiche-entreprise.md"
+             if espace_de_travail is not None else recherche.chemin_fiche())
+    try:
+        texte_fiche = fiche.read_text(encoding="utf-8") if fiche.is_file() else ""
+    except OSError:
+        texte_fiche = ""
+    parametres = lire_parametres(texte_fiche)
+    base = espace_de_travail / prix._BASE if espace_de_travail is not None else None
+    cles = {_cle(composant["source"]) for c in choix for composant in c["composants"]
+            if composant["type"] == "prix" or composant.get("source")}
+    sources = _lire_sources(base if base is not None and base.is_file() else None,
+                            espace_de_travail / travail.RESSOURCES / "prix"
+                            if espace_de_travail is not None else None, cles)
+    type_ = (postes.get("correspondance") or {}).get("type")
+
+    par_poste: dict[str, list] = {}
+    for c in choix:
+        par_poste.setdefault(c["poste"], []).append(c)
+    lignes, constats = [], []
+    for poste in postes["postes"]:
+        ligne, constats_poste = _ligne(poste, par_poste.get(poste["id"], []), corrections, accords,
+                                       sources, parametres, type_)
+        lignes.append(ligne)
+        constats += constats_poste
+    connus = {poste["id"] for poste in postes["postes"]}
+    for poste in dict.fromkeys(c["poste"] for c in choix if c["poste"] not in connus):
+        constats.append({"niveau": "alerte", "code": "poste_inconnu", "poste": poste,
+                         "message": f"Poste {poste} : ce poste n'est plus dans le bordereau : "
+                                    "son choix est ignoré."})
+    if _bordereau_modifie(dossier, postes):
+        bordereau = postes.get("bordereau")
+        constats.insert(0, {"niveau": "bloquant", "code": "bordereau_modifie", "poste": None,
+                            "message": "Le bordereau a changé depuis le relevé des postes : "
+                                       f"relancez `remporte chiffrage preparer --lot {lot} "
+                                       f"--bordereau \"{bordereau}\"`."})
+    coefficient = parametres["coefficient"]
+    if (coefficient is not None and _BORNES["coefficient"](coefficient) and coefficient < 1
+            and any(c["nature"] in ("achat_fourniture", "achat_fourni_pose")
+                    for ligne in lignes for c in ligne["composants"])):
+        constats.append({"niveau": "alerte", "code": "coefficient_bas", "poste": None,
+                         "message": "Coefficient de vente inférieur à 1 : les fournitures sont "
+                                    "vendues sous leur prix d'achat remisé."})
+    ordre = {code: rang for rang, code in enumerate(_ORDRE_CONSTATS)}
+    rang_poste = {poste["id"]: rang for rang, poste in enumerate(postes["postes"])}
+    constats.sort(key=lambda c: (c["niveau"] != "bloquant", c["poste"] is not None,
+                                 rang_poste.get(c["poste"], len(rang_poste)),
+                                 ordre.get(c["code"], len(ordre))))
+
+    chiffres = [ligne for ligne in lignes if not ligne["pour_memoire"]]
+    total = (None if type_ == "BPU" and all(ligne["quantite"] is None for ligne in chiffres)
+             else sum((ligne["montant_ht"] or Decimal(0) for ligne in chiffres), Decimal(0)))
+    bloquants = sum(c["niveau"] == "bloquant" for c in constats)
+    controles = _nombres({
+        "version": 1, "lot": lot, "controle_le": datetime.now().isoformat(timespec="seconds"),
+        "bloquant": bool(bloquants), "bordereau": postes.get("bordereau"), "type": type_,
+        "parametres": parametres, "total_ht": total,
+        "total_complet": all(ligne["pu_ht"] is not None for ligne in chiffres),
+        "provisions_ht": sum((ligne["montant_ht"] or Decimal(0) for ligne in chiffres
+                              if ligne["provision"]), Decimal(0)),
+        "manque_a_gagner_ht": sum((ligne["manque_a_gagner_ht"] or Decimal(0) for ligne in chiffres),
+                                  Decimal(0)),
+        "resume": {"postes": len(lignes),
+                   "chiffres": sum(ligne["pu_entreprise_ht"] is not None for ligne in chiffres),
+                   "pour_memoire": len(lignes) - len(chiffres),
+                   "provisions": sum(ligne["provision"] for ligne in chiffres),
+                   "bloquants": bloquants, "alertes": len(constats) - bloquants},
+        "lignes": lignes, "constats": constats,
+    })
+    canonique = json.dumps({"lignes": controles["lignes"], "total_ht": controles["total_ht"]},
+                           sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    controles["empreinte"] = hashlib.sha256(canonique.encode("utf-8")).hexdigest()
+    chemin = cible / "controles.json"
+    ecritures.publier(dossier, {chemin: _json(controles)})
+    resultat = {"ok": not bloquants, "fichier": chemin.relative_to(dossier).as_posix()}
+    if bloquants:
+        resultat["erreur"] = (f"Le chiffrage du lot {lot} a {bloquants} contrôle"
+                              + ("s bloquants." if bloquants > 1 else " bloquant."))
+    resultat.update(controles)
+    return resultat
