@@ -6,7 +6,9 @@ dans `chiffrage/lot-<ID>/postes.json`. L'agent écrit ensuite ses choix de prix
 (choix.json, arbitrages-prix.json, prix-corriges.json) : `controler` les
 contrôle, relit la base des prix en lecture seule, calcule chaque ligne et le
 total dans `controles.json`. Les fichiers écrits par l'agent ne sont jamais
-touchés.
+touchés. `classeur` refait ce contrôle puis produit `chiffrage.xlsx` (le prix
+y reste en formules, les chiffres de référence sont ceux de `controles.json`) et
+`questions-acheteur.md`.
 """
 
 from __future__ import annotations
@@ -16,12 +18,16 @@ import json
 import math
 import re
 from collections import Counter
+from contextlib import closing
 from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import ROUND_HALF_UP, Decimal
+from io import BytesIO
+from itertools import count
 from pathlib import Path
 
 from remporte import ecritures, espace, lots, prix, recherche, travail
+from remporte.chemins import diagnostic_chemin_trop_long
 
 TYPES = ("DPGF", "DQE", "BPU")
 _COLONNES = ("numero", "designation", "unite", "quantite", "prix_unitaire", "montant",
@@ -1069,3 +1075,334 @@ def controler(dossier: Path, lot: str | None) -> dict:
                               + ("s bloquants." if bloquants > 1 else " bloquant."))
     resultat.update(controles)
     return resultat
+
+
+# ---------------------------------------------------------------------------
+# Classeur de chiffrage et questions à l'acheteur
+# ---------------------------------------------------------------------------
+
+NOM_CLASSEUR = "chiffrage.xlsx"
+NOM_QUESTIONS = "questions-acheteur.md"
+_ENTETES = {
+    "Paramètres": ("Paramètre", "Valeur"),
+    "Détail": ("Poste", "Composant", "Désignation", "Nature", "Référence", "Source du prix",
+               "Hypothèse", "Quantité par ouvrage", "Prix source HT", "Heures",
+               "Prix de vente HT"),
+    "Bordereau": ("Poste", "Désignation", "Unité", "Quantité", "Prix unitaire HT",
+                  "Montant HT", "Prix imposé HT", "Justification", "Statut"),
+    "Hypothèses": ("Identifiant", "Description", "Postes"),
+    "Journal": ("Date", "Auteur", "Motif", "Élément modifié", "Ancienne valeur",
+                "Nouvelle valeur"),
+}
+_NATURES_FR = {"achat_fourniture": "Achat fourniture",
+               "achat_fourni_pose": "Achat fourni-posé",
+               "vente_fourniture": "Vente fourniture",
+               "vente_fourni_pose": "Vente fourni-posé",
+               "pose": "Pose", "provision": "Provision"}
+# Prix de vente HT (colonne K de Détail) en formule, par nature : la remise
+# matières ne touche que les achats de fourniture, le coefficient jamais la pose.
+_FORMULES = {"achat_fourniture": "=H{n}*I{n}*(1-'Paramètres'!$B$3/100)*'Paramètres'!$B$4",
+             "achat_fourni_pose": "=H{n}*I{n}*'Paramètres'!$B$4",
+             "vente_fourniture": "=H{n}*I{n}", "vente_fourni_pose": "=H{n}*I{n}",
+             "provision": "=H{n}*I{n}", "pose": "=J{n}*'Paramètres'!$B$2"}
+_STATUTS = {"entreprise": "Prix de l'entreprise",
+            "provision": "Provision : prix à confirmer par devis",
+            "impose": "PU imposé", "memoire": "Pour mémoire"}
+_A_CONFIRMER = "Prix à confirmer par devis"
+_TITRE_QUESTIONS = "# Questions à l'acheteur – Lot {lot}"
+_EXERGUE_QUESTIONS = ("> Préparées pendant le chiffrage. En attendant la réponse, le prix suit "
+                      "l'hypothèse indiquée.")
+_AUCUNE_QUESTION = "Aucune question à l'acheteur pour ce lot."
+
+
+def _total_precedent(cible: Path):
+    """Total HT du classeur déjà présent, lu dans le `controles.json` du contrôle
+    qui l'a produit (même empreinte qu'en `Paramètres!B8`) ; `None` sans classeur
+    ou si le contrôle a été refait depuis."""
+    classeur = cible / NOM_CLASSEUR
+    if not classeur.is_file():
+        return None
+    try:
+        from openpyxl import load_workbook
+
+        with closing(load_workbook(classeur, read_only=True)) as ancien:
+            empreinte = ancien["Paramètres"]["B8"].value
+        controle = json.loads((cible / "controles.json").read_text(encoding="utf-8"))
+    except Exception:  # noqa: BLE001 — un classeur annoté ne doit pas bloquer la commande
+        return None
+    if (isinstance(empreinte, str) and isinstance(controle, dict)
+            and controle.get("empreinte") == empreinte):
+        return controle.get("total_ht")
+    return None
+
+
+def _archiver(classeur: Path, lot: str) -> Path | None:
+    """Déplace l'ancien classeur dans `anciens/chiffrage-AAAAMMJJ-HHMMSS.xlsx`
+    (`-2`, `-3`… si le nom est pris) : l'utilisateur a pu l'annoter."""
+    if not classeur.is_file():
+        return None
+    anciens = classeur.parent / "anciens"
+    horodate = datetime.now().strftime("%Y%m%d-%H%M%S")
+    try:
+        anciens.mkdir(exist_ok=True)
+        for rang in count(1):
+            suffixe = "" if rang == 1 else f"-{rang}"
+            archive = anciens / f"chiffrage-{horodate}{suffixe}.xlsx"
+            if not archive.exists():
+                break
+        classeur.replace(archive)
+    except OSError as erreur:
+        raise espace.Erreur(diagnostic_chemin_trop_long(erreur)
+                            or f"Impossible d'écrire dans chiffrage/lot-{lot}/.") from None
+    return archive
+
+
+def _choix_par_poste(choix: list[dict]) -> dict[str, dict]:
+    """Le choix retenu de chaque poste (le premier : un double bloque le contrôle)."""
+    retenu: dict[str, dict] = {}
+    for c in choix:
+        retenu.setdefault(c["poste"], c)
+    return retenu
+
+
+def _regrouper(textes: list[tuple[str, str]]) -> dict[str, dict]:
+    """`[(texte, poste)]` → une entrée par texte distinct (minuscules, espaces
+    réduits), dans l'ordre d'apparition, avec le premier texte écrit et ses
+    postes dans l'ordre reçu."""
+    groupes: dict[str, dict] = {}
+    for texte, poste in textes:
+        cle = _norm(texte)
+        if not cle:
+            continue
+        groupe = groupes.setdefault(cle, {"texte": texte.strip(), "postes": []})
+        if poste not in groupe["postes"]:
+            groupe["postes"].append(poste)
+    return groupes
+
+
+def _lignes_detail(controle: dict, retenu: dict[str, dict],
+                   corrections: dict) -> tuple[list[list], dict[str, tuple[int, int]]]:
+    """Lignes de la feuille Détail (une par composant, postes dans l'ordre du
+    bordereau) et, par poste, la première et la dernière de ses lignes."""
+    lignes: list[list] = []
+    plages: dict[str, tuple[int, int]] = {}
+    for ligne in controle["lignes"]:
+        composants = retenu.get(ligne["poste"], {}).get("composants", [])
+        if not composants:
+            continue
+        premier = len(lignes) + 2
+        for rang, (rendu, composant) in enumerate(
+                zip(ligne["composants"], composants), 1):
+            source = None
+            if rendu["type"] == "prix":
+                source = _citer(rendu["source"])
+                if rendu["date_tarif"]:
+                    source += f" (tarif du {date.fromisoformat(rendu['date_tarif']):%d/%m/%Y})"
+            elif rendu["type"] == "prix_corrige":
+                correction = corrections[composant["correction"]]
+                source = (f"Prix corrigé par {correction['auteur']} "
+                          f"le {date.fromisoformat(correction['date']):%d/%m/%Y}")
+            elif rendu["type"] == "pose":
+                source = f"Heures : {composant['precision']}"
+            else:
+                source = _A_CONFIRMER
+            n = len(lignes) + 2
+            lignes.append([
+                ligne["poste"], rang, rendu["libelle"], _NATURES_FR[rendu["nature"]],
+                rendu["reference"], source, rendu["hypothese"], rendu["quantite_par_ouvrage"],
+                rendu["prix_source_ht"], rendu["heures"],
+                _FORMULES[rendu["nature"]].format(n=n),
+            ])
+        plages[ligne["poste"]] = (premier, len(lignes) + 1)
+    return lignes, plages
+
+
+def _statut(ligne: dict) -> str:
+    impose = ligne["prix_impose_ht"]
+    if ligne["pour_memoire"]:
+        return _STATUTS["memoire"]
+    if ligne["manque_a_gagner_ht"] is not None:
+        return (f"PU imposé accepté (manque à gagner "
+                f"{montant_fr(ligne['manque_a_gagner_ht'])} € HT)")
+    if impose is not None and ligne["pu_ht"] == impose:
+        return _STATUTS["impose"]
+    if ligne["provision"]:
+        return _STATUTS["provision"]
+    return _STATUTS["entreprise"]
+
+
+def _lignes_bordereau(controle: dict, plages: dict[str, tuple[int, int]],
+                      retenu: dict[str, dict]) -> list[list]:
+    """Lignes de la feuille Bordereau (une par poste, pour mémoire compris) et la
+    ligne `Total HT` (absente pour un BPU sans quantité)."""
+    lignes: list[list] = []
+    for ligne in controle["lignes"]:
+        poste = ligne["poste"]
+        n = len(lignes) + 2
+        impose = ligne["prix_impose_ht"]
+        justification = retenu.get(poste, {}).get("justification")
+        pu = montant = None
+        if not ligne["pour_memoire"]:
+            if impose is not None and ligne["pu_ht"] == impose:
+                pu = impose                                   # PU imposé appliqué, en nombre
+            elif poste in plages:
+                a, b = plages[poste]
+                pu = f"=ROUND(SUM('Détail'!K{a}:K{b}),2)"
+            if ligne["montant_ht"] is not None:
+                montant = f"=ROUND(D{n}*E{n},2)"
+        lignes.append([poste, ligne["designation"], ligne["unite"], ligne["quantite"], pu,
+                       montant, impose, justification, _statut(ligne)])
+    if controle["total_ht"] is not None:
+        lignes.append(["Total HT", None, None, None, None, f"=SUM(F2:F{len(lignes) + 1})",
+                       None, None, None])
+    return lignes
+
+
+def _lignes_hypotheses(controle: dict, retenu: dict[str, dict]) -> list[list]:
+    """Hypothèses distinctes, par nature dans l'ordre d'apparition : provisions,
+    prix différent de sa source, question à l'acheteur, origine d'une quantité
+    modifiée."""
+    lignes = controle["lignes"]
+    alertes = {(c["code"], c["poste"]) for c in controle["constats"] if c["niveau"] == "alerte"}
+    textes: list[tuple[str, str]] = []
+    for ligne in lignes:
+        poste = ligne["poste"]
+        for c in ligne["composants"]:
+            if c["type"] == "provision":
+                textes.append((c["hypothese"] or "", poste))
+    for ligne in lignes:
+        if ("prix_different_source", ligne["poste"]) in alertes:
+            for c in ligne["composants"]:
+                if c["type"] == "prix" and c["hypothese"]:
+                    textes.append((c["hypothese"], ligne["poste"]))
+    for ligne in lignes:
+        question = retenu.get(ligne["poste"], {}).get("question_acheteur")
+        if question:
+            textes.append((question["hypothese"], ligne["poste"]))
+    for ligne in lignes:
+        if ("quantite_modifiee", ligne["poste"]) in alertes:
+            textes.append((retenu[ligne["poste"]]["origine_quantite"], ligne["poste"]))
+    return [[f"H{rang}", groupe["texte"], ", ".join(groupe["postes"])]
+            for rang, groupe in enumerate(_regrouper(textes).values(), 1)]
+
+
+def _lignes_journal(controle: dict, corrections: dict, accords: list[dict],
+                    precedent) -> list[list]:
+    """Une ligne par accord valide puis par correction utilisée (ordre du
+    bordereau), puis la ligne `Classeur produit` : total du classeur précédent
+    ou vide, total."""
+    lignes: list[list] = []
+    for ligne in controle["lignes"]:
+        poste, impose = ligne["poste"], ligne["prix_impose_ht"]
+        if ligne["manque_a_gagner_ht"] is not None and impose is not None:
+            accord = next((a for a in accords if a["poste"] == poste
+                           and _motif_accord(a, _decimal(impose)) is None), None)
+            if accord is not None:
+                lignes.append([accord["date"], accord["auteur"], "PU imposé accepté",
+                               f"Poste {poste}", ligne["pu_entreprise_ht"], impose])
+    vues: set[str] = set()
+    for ligne in controle["lignes"]:
+        for c in ligne["composants"]:
+            identifiant = c["source"].get("correction") if c["type"] == "prix_corrige" else None
+            if identifiant in corrections and identifiant not in vues:
+                vues.add(identifiant)
+                correction = corrections[identifiant]
+                lignes.append([correction["date"], correction["auteur"],
+                               "Prix corrigé par l'utilisateur", correction["designation"], None,
+                               correction["prix_unitaire_ht"]])
+    lignes.append([date.today().isoformat(), "remporte", "Classeur produit", "Total HT",
+                   precedent, controle["total_ht"]])
+    return lignes
+
+
+def _questions(controle: dict, retenu: dict[str, dict], lot: str) -> tuple[str, int]:
+    """`questions-acheteur.md` : une section par question distincte, ses postes
+    regroupés dans l'ordre du bordereau ; une puce `Hypothèse retenue` par
+    hypothèse, suivie des postes entre parenthèses quand elles diffèrent."""
+    questions: dict[str, dict] = {}
+    for ligne in controle["lignes"]:
+        question = retenu.get(ligne["poste"], {}).get("question_acheteur")
+        if not question:
+            continue
+        groupe = questions.setdefault(_norm(question["question"]),
+                                      {"texte": question["question"].strip(), "postes": []})
+        groupe["postes"].append((question["hypothese"], ligne["poste"]))
+    if not questions:
+        return "\n".join([_TITRE_QUESTIONS.format(lot=lot), "", _AUCUNE_QUESTION]) + "\n", 0
+    lignes = [_TITRE_QUESTIONS.format(lot=lot), "", _EXERGUE_QUESTIONS, ""]
+    for rang, question in enumerate(questions.values(), 1):
+        lignes += [f"## {rang}. {question['texte']}", ""]
+        hypothese = _regrouper(question["postes"])
+        if len(hypothese) == 1:
+            seule = next(iter(hypothese.values()))
+            lignes += [f"- Postes : {', '.join(seule['postes'])}",
+                       f"- Hypothèse retenue : {seule['texte']}", ""]
+        else:
+            for groupe in hypothese.values():
+                lignes += [(f"- Hypothèse retenue : {groupe['texte']} "
+                            f"({', '.join(groupe['postes'])})"), ""]
+    return "\n".join(lignes).rstrip("\n") + "\n", len(questions)
+
+
+def classeur(dossier: Path, lot: str | None) -> dict:
+    """Produit `chiffrage.xlsx` et `questions-acheteur.md` du lot, après avoir
+    refait le contrôle (qui réécrit `controles.json`). Sur un bloquant, rien
+    n'est écrit : le résultat porte `ok: false`, la phrase de refus et les
+    seuls constats bloquants. L'ancien classeur est déplacé dans `anciens/`
+    avant l'écriture du nouveau ; les deux fichiers sont publiés ensemble."""
+    _controler_lot(dossier, lot)
+    cible = dossier_lot(dossier, lot)
+    precedent = _total_precedent(cible)
+    controle = controler(dossier, lot)
+    if controle["bloquant"]:
+        bloquants = [c for c in controle["constats"] if c["niveau"] == "bloquant"]
+        points = len(bloquants)
+        phrase = (f"Le contrôle du lot {lot} bloque encore ({points} point"
+                  + ("s" if points > 1 else "") + ") : levez-les puis relancez "
+                  f"`remporte chiffrage classeur --lot {lot}`.")
+        return {"ok": False, "erreur": phrase, "constats": bloquants}
+    choix, corrections, accords = lire_fichiers_agent(cible)
+    retenu = _choix_par_poste(choix)
+    detail, plages = _lignes_detail(controle, retenu, corrections)
+    questions, nb_questions = _questions(controle, retenu, lot)
+    parametres = controle["parametres"]
+    feuilles = {
+        "Paramètres": [
+            ["Taux horaire HT", parametres["taux_horaire_ht"]],
+            ["Remise matières (%)", parametres["remise_pct"]],
+            ["Coefficient de vente", parametres["coefficient"]],
+            ["Lot", lot],
+            ["Bordereau", controle["bordereau"]],
+            ["Contrôlé le",
+             f"{datetime.fromisoformat(controle['controle_le']):%d/%m/%Y %H:%M}"],
+            ["Empreinte du contrôle", controle["empreinte"]],
+        ],
+        "Détail": detail,
+        "Bordereau": _lignes_bordereau(controle, plages, retenu),
+        "Hypothèses": _lignes_hypotheses(controle, retenu),
+        "Journal": _lignes_journal(controle, corrections, accords, precedent),
+    }
+    from openpyxl import Workbook
+
+    classeur_xlsx = Workbook()
+    classeur_xlsx.remove(classeur_xlsx.active)
+    for nom, entetes in _ENTETES.items():
+        feuille = classeur_xlsx.create_sheet(nom)
+        feuille.append(list(entetes))
+        for ligne in feuilles[nom]:
+            feuille.append(ligne)
+    classeur_xlsx["Bordereau"].freeze_panes = "A2"
+    classeur_xlsx.calculation.fullCalcOnLoad = True   # Excel recalcule à l'ouverture
+    contenu = BytesIO()
+    classeur_xlsx.save(contenu)
+    archive = _archiver(cible / NOM_CLASSEUR, lot)
+    ecritures.publier(dossier, {cible / NOM_CLASSEUR: contenu.getvalue(),
+                                cible / NOM_QUESTIONS: questions.encode("utf-8")})
+    return {
+        "ok": True, "classeur": (cible / NOM_CLASSEUR).relative_to(dossier).as_posix(),
+        "questions": (cible / NOM_QUESTIONS).relative_to(dossier).as_posix(),
+        "archive": archive.relative_to(dossier).as_posix() if archive is not None else None,
+        **{cle: controle[cle] for cle in ("total_ht", "provisions_ht", "manque_a_gagner_ht")},
+        "postes": controle["resume"]["postes"],
+        "questions_acheteur": nb_questions, "alertes": controle["resume"]["alertes"],
+    }

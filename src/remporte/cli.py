@@ -327,6 +327,10 @@ def _construire_parser(classe=None) -> argparse.ArgumentParser:
                             help="contrôler les choix de prix du lot et calculer le total")
     pc.add_argument("--lot", metavar="ID", help="numéro du lot retenu")
     pc.set_defaults(func=_cmd_chiffrage_controler)
+    pc = actions.add_parser("classeur", parents=[communes, avec_dossier],
+                            help="produire le classeur de chiffrage et les questions à l'acheteur")
+    pc.add_argument("--lot", metavar="ID", help="numéro du lot retenu")
+    pc.set_defaults(func=_cmd_chiffrage_classeur)
 
     p = sous.add_parser("guide", help="méthode d'une étape (sans argument : liste)")
     p.add_argument("etape", nargs="?", default=None, metavar="ETAPE")
@@ -1216,6 +1220,37 @@ def _afficher_controles(resultat: dict) -> None:
             print(f"- {ligne['poste']} {ligne['designation']} : "
                   f"{chiffrage.montant_fr(ligne['montant_ht'])} € HT")
     print(f"Contrôles : {resultat['fichier']}")
+
+
+def _cmd_chiffrage_classeur(args) -> int:
+    dossier, code = _dossier_ou_code(args)
+    if dossier is None:
+        return code
+    resultat = chiffrage.classeur(dossier, args.lot)
+    if args.json:
+        _sortie_json(resultat)
+    elif not resultat["ok"]:
+        print(f"Erreur : {resultat['erreur']}", file=sys.stderr)
+        for constat in resultat["constats"]:
+            print(f"- {constat['message']}", file=sys.stderr)
+    else:
+        _afficher_classeur(resultat)
+    return 0 if resultat["ok"] else 1
+
+
+def _afficher_classeur(resultat: dict) -> None:
+    """Classeur, questions à l'acheteur, total, puis l'ancien classeur conservé."""
+    print(f"Classeur : {resultat['classeur']}")
+    questions = resultat["questions_acheteur"]
+    print(f"Questions à l'acheteur : {resultat['questions']} "
+          f"({questions} question{'' if questions == 1 else 's'})")
+    if resultat["total_ht"] is None:
+        print("Total : aucun total (BPU sans quantité).")
+    else:
+        print(f"Total : {chiffrage.montant_fr(resultat['total_ht'])} € HT, dont provisions "
+              f"{chiffrage.montant_fr(resultat['provisions_ht'])} € HT.")
+    if resultat["archive"]:
+        print(f"Ancien classeur conservé : {resultat['archive']}")
 
 
 GUIDES_ANNEXES = {
