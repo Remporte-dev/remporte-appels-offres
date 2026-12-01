@@ -30,9 +30,10 @@ employée :
   mise en page comprises ;
 - **conversion simplifiée** : le tableur garde ses valeurs mais **perd ses
   formules**, le document Word garde son texte mais perd sa mise en page.
-  Dis-le à l'utilisateur ; dans un bordereau, recalcule chaque total et
-  remets les formules de l'acheteur avant de livrer, ou propose-lui
-  d'installer LibreOffice et de relancer la conversion.
+  Dis-le à l'utilisateur. Pour un bordereau de prix, ne remplis pas cette
+  copie : demande-lui d'ouvrir le `.xls` dans Excel et de l'enregistrer au
+  format .xlsx, ou d'installer LibreOffice et de relancer la conversion.
+  N'ouvre jamais toi-même Excel, Word ou une autre application du poste.
 N'installe jamais d'outil de toi-même pour lire ou convertir une pièce. Si le
 RC exige de rendre le fichier dans son format d'origine, dis à l'utilisateur
 de réenregistrer le fichier rempli en `.xls` ou `.doc` depuis son logiciel.

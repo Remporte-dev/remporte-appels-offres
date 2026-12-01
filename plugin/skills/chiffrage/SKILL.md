@@ -20,11 +20,16 @@ classeur`, report dans la copie, `remporte chiffrage verifier`.
 Les prix viennent de l'entreprise : sa base des prix (`remporte prix chercher` ;
 import de ses tarifs et anciens bordereaux : `remporte guide prix`), ce que
 l'utilisateur te dit, ou une provision « Prix à confirmer par devis » avec son
-hypothèse. Tu ne fixes aucun prix ni aucun temps de pose. Jamais de ligne à 0 €.
+hypothèse. Tu ne fixes aucun prix ni aucun temps de pose : un montant que tu
+proposes reste bloqué tant que l'utilisateur ne l'a pas accepté par la phrase
+exacte. Jamais de ligne à 0 €.
 Un prix imposé par l'acheteur plus bas que celui de l'entreprise ne s'applique
 qu'avec la phrase d'accord exacte de l'utilisateur.
-Copie dans le dossier de remise du lot (un `.xls` passe d'abord par
-`remporte convertir`), trame et formules intactes ; rien ne se remet tant que
+Copie dans le dossier de remise du lot (un `.xls` : suis ce que dit
+`remporte chiffrage preparer`, sans ouvrir toi-même Excel ni une autre
+application du poste), trame et formules intactes ; une anomalie de la trame
+devient une question à l'acheteur. Ne supprime jamais `anciens/`. Le dossier de
+remise ne contient que les pièces à remettre. Rien ne se remet tant que
 `remporte chiffrage verifier` signale un écart bloquant. Le total est celui de
 l'acte d'engagement. Rends la copie, le classeur, les questions à l'acheteur et
 la liste des points à vérifier.

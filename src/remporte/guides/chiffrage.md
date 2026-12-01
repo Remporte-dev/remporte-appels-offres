@@ -8,6 +8,9 @@ d'engagement. **Les prix viennent de l'entreprise** : de sa base des prix, de
 ce que l'utilisateur te dit, ou d'une provision qu'il accepte. Tu ne fixes
 aucun prix toi-même, ni aucun temps de pose.
 
+L'aide des commandes (`remporte chiffrage --help`) et ce guide suffisent : ne
+lis pas le code du CLI.
+
 ## Comprendre la pièce
 
 - **DPGF** (prix global et forfaitaire) : quantités × prix unitaires, le total
@@ -20,8 +23,11 @@ aucun prix toi-même, ni aucun temps de pose.
 
 ## 1. Relever les postes
 
-Un bordereau en `.xls` se convertit d'abord :
-`remporte convertir "dce/<fichier>" --lot <id>`.
+Un bordereau en `.xls` : `remporte chiffrage preparer` dit quoi faire. Avec
+LibreOffice, `remporte convertir "dce/<fichier>" --lot <id>` garde les
+formules de l'acheteur. Sans LibreOffice, demande à l'utilisateur d'ouvrir le
+fichier dans Excel et de l'enregistrer au format .xlsx dans le dossier du lot.
+N'ouvre jamais toi-même Excel, Word ou une autre application du poste.
 
 `remporte chiffrage preparer --lot <id> --bordereau "<fichier>"` montre les
 onglets et les premières lignes. Propose la correspondance dans un fichier
@@ -59,8 +65,13 @@ pourquoi ce prix convient.
   d'un ancien bordereau de l'entreprise ; dis qui les a données et quand.
   Sans heures, ne les estime pas : retiens une provision.
 - **Faute de prix** : une provision, avec son montant et l'hypothèse qu'elle
-  suppose. Le montant vient de l'utilisateur ou d'un prix voisin de la base,
-  cité. Elle apparaît comme « Prix à confirmer par devis ».
+  suppose. Elle apparaît comme « Prix à confirmer par devis ». Son origine dit
+  d'où vient le montant :
+  - `utilisateur` : il te l'a donné ; écris qui et quand ;
+  - `prix_voisin` : un prix voisin de la base, cité ;
+  - `estimation_assistant` : ni l'un ni l'autre, tu proposes un montant ;
+    écris sur quoi tu le fondes. Le contrôle bloque tant que l'utilisateur ne
+    l'a pas accepté.
 - **Prix appliqué différent de sa source** (référence voisine, quantité de
   conditionnement) : écris l'hypothèse, sinon le contrôle bloque.
 - **Prix corrigé par l'utilisateur** : enregistre-le dans
@@ -89,6 +100,14 @@ contrôle. Il accepte en écrivant exactement la phrase indiquée, par exemple
 et la date dans `chiffrage/lot-<id>/arbitrages-prix.json`. « Oui » ne suffit
 pas. Sans cet accord, la ligne reste à son prix et le contrôle bloque.
 
+**Provisions estimées par toi** : présente-les poste par poste, avec leur
+montant et leur fondement, puis le total que donne le contrôle. L'utilisateur
+remplace celles qu'il veut par ses propres montants (origine `utilisateur`).
+Pour le reste, il écrit exactement la phrase indiquée, par exemple « Accepter
+les estimations de l'assistant pour 9 600,00 € sur ce lot. ». Recopie sa
+phrase, son nom et la date dans `arbitrages-prix.json`, clé `estimations`. Une
+estimation changée après son accord demande un nouvel accord.
+
 ## 5. Soumettre à l'utilisateur
 
 Présente d'abord le total, puis les points à lever, puis les alertes, puis les
@@ -100,7 +119,9 @@ corrections, puis relance le contrôle.
 
 `remporte chiffrage classeur --lot <id>` écrit `chiffrage.xlsx` (paramètres,
 détail de chaque prix avec sa source, bordereau, hypothèses, journal) et
-`questions-acheteur.md`. Il refuse tant qu'un contrôle bloque.
+`questions-acheteur.md`. Il refuse tant qu'un contrôle bloque. Il range le
+classeur précédent dans `anciens/`, où l'utilisateur a pu l'annoter : ne
+supprime jamais ce dossier.
 
 Puis reporte les prix du classeur dans une copie de la pièce de l'acheteur,
 dans le dossier de remise du lot (`remporte livraison dossier --lot <id>`) ;
@@ -109,8 +130,10 @@ l'original reste dans `dce/`.
 - **Ne modifie pas la trame** : ni ligne ajoutée, supprimée ou renommée, ni
   onglet, ni formule, ni cellule verrouillée. Remplis seulement les cellules
   prévues pour le candidat, en nombres.
-- Une conversion `.xls` simplifiée a perdu les formules : remets celles de
-  l'acheteur (`remporte guide excel`, « Ancien format »).
+- Une anomalie de la trame (formule manquante, total faux, ligne en double)
+  devient une question à l'acheteur. Ne la corrige jamais toi-même.
+- Le dossier de remise ne contient que les pièces à remettre : ni copie
+  vierge, ni brouillon, ni script.
 - Une ligne « pour mémoire » : suis la consigne du RC, sans l'effacer.
 
 Enfin `remporte chiffrage verifier --lot <id> "<copie>"` compare la copie au
