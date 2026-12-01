@@ -15,8 +15,8 @@ from pathlib import Path
 
 from remporte import __version__
 from remporte import (
-    cadre, candidature, charte, conversion, espace, export, formats, inventaire, lecture,
-    livraison, lots, prix, recherche, transcription, travail,
+    cadre, candidature, charte, chiffrage, conversion, espace, export, formats, inventaire,
+    lecture, livraison, lots, prix, recherche, transcription, travail,
 )
 from remporte.chemins import diagnostic_chemin_trop_long
 
@@ -28,12 +28,12 @@ def main(argv: list[str] | None = None) -> int:
         except (AttributeError, OSError, ValueError):
             pass
     arguments = sys.argv[1:] if argv is None else argv
-    commande_prix = arguments[:1] == ["prix"]
-    parser = _construire_parser(_ParseurPrix if commande_prix else _Parseur)
+    commande = arguments[0] if arguments else None
+    parser = _construire_parser(_PARSEURS_SOUS_COMMANDES.get(commande, _Parseur))
     try:
         args = parser.parse_args(arguments)
     except espace.Erreur as erreur:
-        args = argparse.Namespace(commande="prix", json="--json" in arguments)
+        args = argparse.Namespace(commande=commande, json="--json" in arguments)
         return _signaler_erreur(args, str(erreur))
     if getattr(args, "func", None) is None:
         parser.print_help()
@@ -116,9 +116,26 @@ class _Parseur(argparse.ArgumentParser):
 # Construction du parseur
 # ---------------------------------------------------------------------------
 
-class _ParseurPrix(_Parseur):
+class _ParseurSousCommandes(_Parseur):
+    """Groupe de sous-commandes : tout refus d'argparse (option inconnue, action
+    absente) donne un message unique, sans usage ni trace."""
+
+    commande: str
+
     def error(self, message: str) -> None:
-        raise espace.Erreur("Arguments de la commande prix invalides. Consultez `remporte prix --help`.")
+        raise espace.Erreur(f"Arguments de la commande {self.commande} invalides. "
+                            f"Consultez `remporte {self.commande} --help`.")
+
+
+class _ParseurPrix(_ParseurSousCommandes):
+    commande = "prix"
+
+
+class _ParseurChiffrage(_ParseurSousCommandes):
+    commande = "chiffrage"
+
+
+_PARSEURS_SOUS_COMMANDES = {"prix": _ParseurPrix, "chiffrage": _ParseurChiffrage}
 
 
 def _construire_parser(classe=None) -> argparse.ArgumentParser:
@@ -296,6 +313,17 @@ def _construire_parser(classe=None) -> argparse.ArgumentParser:
                     help="nombre de résultats (de 1 à 100, défaut 10)")
     p.set_defaults(func=_cmd_prix)
 
+    p = sous.add_parser("chiffrage", help="chiffrage d'un lot : postes du bordereau, prix, classeur")
+    actions = p.add_subparsers(dest="sous_commande", metavar="action", required=True)
+    pc = actions.add_parser("preparer", parents=[communes, avec_dossier],
+                            help="relever les postes du bordereau de l'acheteur")
+    pc.add_argument("--lot", metavar="ID", help="numéro du lot retenu")
+    pc.add_argument("--bordereau", metavar="FICHIER",
+                    help="bordereau de l'acheteur (.xlsx ou .xlsm) sous dce/ ou reponse/")
+    pc.add_argument("--correspondance", type=Path, metavar="FICHIER",
+                    help="onglet, ligne d'en-tête et colonnes du bordereau (JSON)")
+    pc.set_defaults(func=_cmd_chiffrage_preparer)
+
     p = sous.add_parser("guide", help="méthode d'une étape (sans argument : liste)")
     p.add_argument("etape", nargs="?", default=None, metavar="ETAPE")
     p.set_defaults(func=_cmd_guide)
@@ -345,7 +373,7 @@ def _sortie_json(objet) -> None:
 
 def _signaler_erreur(args, message: str, code: int = 1) -> int:
     commandes_json = {"init", "etat", "lots", "livraison", "convertir", "candidature",
-                      "exporter", "transcription", "prix"}
+                      "exporter", "transcription", "prix", "chiffrage"}
     if getattr(args, "json", False) and args.commande in commandes_json:
         _sortie_json({"ok": False, "erreur": message})
     else:
@@ -1049,16 +1077,7 @@ def _afficher_prix(action: str, resultat: dict) -> None:
     if action == "apercu":
         libelles = dict(zip(("prix", "designation", "reference", "unite", "fournisseur", "famille", "date"),
                             ("Prix", "Désignation", "Référence", "Unité", "Fournisseur", "Famille", "Date")))
-        for feuille in resultat["feuilles"]:
-            print(f"{feuille['onglet'] or resultat['fichier']} — {feuille['lignes']} lignes, "
-                  f"{feuille['colonnes']} colonnes")
-            print(f"En-tête probable : {feuille['ligne_entete_probable'] or 'aucun'}")
-            candidats = ", ".join(f"{libelles[nom]} {col}"
-                                  for nom, col in feuille["colonnes_candidates"].items() if col)
-            print(f"Colonnes candidates : {candidats or 'aucune'}")
-            for ligne in feuille["apercu"]:
-                cellules = " | ".join(f"{col} : {texte}" for col, texte in ligne["cellules"].items())
-                print(f"Ligne {ligne['ligne']} : {cellules}")
+        _afficher_apercu(resultat["feuilles"], libelles, resultat["fichier"])
     elif action == "importer":
         for fichier in resultat.get("fichiers", [resultat]):
             if not fichier["ok"]:
@@ -1095,6 +1114,55 @@ def _afficher_prix(action: str, resultat: dict) -> None:
             alerte = f" — {trouve['alerte']}" if trouve["alerte"] else ""
             print(f"{trouve['designation']} — {montant} € HT / {trouve['unite']} "
                   f"({trouve['nature']}) — {source['fichier']}, {ligne}{alerte}")
+
+
+def _afficher_apercu(feuilles: list[dict], libelles: dict[str, str], fichier: str) -> None:
+    """Aperçu d'un classeur, onglet par onglet, avec ses colonnes candidates."""
+    for feuille in feuilles:
+        print(f"{feuille['onglet'] or fichier} — {feuille['lignes']} lignes, "
+              f"{feuille['colonnes']} colonnes")
+        print(f"En-tête probable : {feuille['ligne_entete_probable'] or 'aucun'}")
+        candidats = ", ".join(f"{libelles[nom]} {col}"
+                              for nom, col in feuille["colonnes_candidates"].items() if col)
+        print(f"Colonnes candidates : {candidats or 'aucune'}")
+        for ligne in feuille["apercu"]:
+            cellules = " | ".join(f"{col} : {texte}" for col, texte in ligne["cellules"].items())
+            print(f"Ligne {ligne['ligne']} : {cellules}")
+
+
+def _cmd_chiffrage_preparer(args) -> int:
+    dossier, code = _dossier_ou_code(args)
+    if dossier is None:
+        return code
+    resultat = chiffrage.preparer(dossier, args.lot, args.bordereau, args.correspondance)
+    if args.json:
+        _sortie_json(resultat)
+    elif resultat["releve"]:
+        _afficher_releve(resultat)
+    else:
+        libelles = {"prix_unitaire": "Prix unitaire", "montant": "Montant",
+                    "prix_impose": "Prix imposé", "numero": "N°", "designation": "Désignation",
+                    "unite": "Unité", "quantite": "Quantité"}
+        _afficher_apercu(resultat["feuilles"], libelles, resultat["bordereau"])
+        print(resultat["message"])
+    return 0
+
+
+def _afficher_releve(resultat: dict) -> None:
+    postes = resultat["postes"]
+    memoire = f", dont {resultat['pour_memoire']} pour mémoire" if resultat["pour_memoire"] else ""
+    print(f"{postes} {'poste relevé' if postes == 1 else 'postes relevés'} dans "
+          f"{resultat['bordereau']} ({resultat['type']}){memoire}.")
+    if resultat["a_quantifier"]:
+        print("Postes sans quantité : " + ", ".join(resultat["a_quantifier"]))
+    if resultat["unites_inconnues"]:
+        print("Unités non reconnues : " + ", ".join(
+            f"{u['poste']} ({u['unite'] or 'sans unité'})" for u in resultat["unites_inconnues"]))
+    if resultat["prix_imposes"]:
+        print("Prix imposés par l'acheteur : " + ", ".join(resultat["prix_imposes"]))
+    if resultat["alertes"]:
+        print("Alertes : " + " ".join(resultat["alertes"]))
+    print(f"Postes : {resultat['fichier']}")
 
 
 GUIDES_ANNEXES = {

@@ -292,18 +292,18 @@ class _Feuille:
     colonnes: int
 
 
-def _fichier_trop_grand() -> espace.Erreur:
-    return espace.Erreur("Fichier trop grand pour la base des prix (plus de 2 000 000 de "
+def _fichier_trop_grand(message: str | None = None) -> espace.Erreur:
+    return espace.Erreur(message or "Fichier trop grand pour la base des prix (plus de 2 000 000 de "
                          "cellules) : découpez-le par onglet ou par famille.")
 
 
-def _collecter(lignes, budget: list[int]) -> _Feuille:
+def _collecter(lignes, budget: list[int], trop_grand: str | None = None) -> _Feuille:
     resultat = []
     colonnes = 0
     for ligne in lignes:
         budget[0] -= max(1, len(ligne))
         if budget[0] < 0:
-            raise _fichier_trop_grand()
+            raise _fichier_trop_grand(trop_grand)
         colonnes = max(colonnes, len(ligne))
         resultat.append(ligne)
     return _Feuille(resultat, colonnes)
@@ -379,7 +379,11 @@ def _lire_ods(chemin: Path, budget: list[int]) -> dict[str, _Feuille]:
     return feuilles
 
 
-def _lire_feuilles(chemin: Path) -> dict[str | None, _Feuille]:
+def _lire_feuilles(chemin: Path, *, libelle: str = "Fichier de prix",
+                   trop_grand: str | None = None) -> dict[str | None, _Feuille]:
+    """Valeurs enregistrées d'un classeur, onglet par onglet. `libelle` nomme le
+    fichier dans le refus d'un classeur illisible, `trop_grand` remplace le
+    message du plafond de cellules."""
     budget = [_MAX_CELLULES]
     extension = chemin.suffix.lower()
     try:
@@ -397,9 +401,9 @@ def _lire_feuilles(chemin: Path) -> dict[str | None, _Feuille]:
                 with closing(load_workbook(fichier, read_only=True, data_only=True)) as classeur:
                     for feuille in classeur.worksheets:
                         if (feuille.max_row or 0) * (feuille.max_column or 0) > budget[0]:
-                            raise _fichier_trop_grand()
+                            raise _fichier_trop_grand(trop_grand)
                         feuilles[feuille.title] = _collecter(
-                            feuille.iter_rows(values_only=True), budget)
+                            feuille.iter_rows(values_only=True), budget, trop_grand)
             return feuilles
         if extension == ".xls":
             import xlrd
@@ -415,7 +419,7 @@ def _lire_feuilles(chemin: Path) -> dict[str | None, _Feuille]:
     except espace.Erreur:
         raise
     except Exception as erreur:  # Un tableur endommagé peut échouer de plusieurs façons.
-        message = diagnostic_chemin_trop_long(erreur) or f"Fichier de prix illisible : {chemin.name}."
+        message = diagnostic_chemin_trop_long(erreur) or f"{libelle} illisible : {chemin.name}."
         raise espace.Erreur(message) from None
 
 
@@ -431,15 +435,19 @@ def _motifs_entete(mots: str) -> re.Pattern:
 
 _CANDIDATS = {nom: _motifs_entete(mots) for nom, mots in _NOMS_COLONNES.items()}
 _PRIX_EXCLU = _motifs_entete("total|tot|montant|ttc|page|classe|code|masse")
+_EXCLUSIONS = {"prix": _PRIX_EXCLU}
 
 
-def _colonnes_candidates(cellules: dict) -> dict:
+def _colonnes_candidates(cellules: dict, motifs: dict, exclusions: dict) -> dict:
+    """Une colonne par catégorie de `motifs`, dans leur ordre ; une catégorie
+    dont l'en-tête matche `exclusions` n'est jamais retenue."""
     entetes = {colonne: _mots_entete(texte) for colonne, texte in cellules.items()}
     candidats = {}
-    for categorie, motif in _CANDIDATS.items():
+    for categorie, motif in motifs.items():
+        exclu = exclusions.get(categorie)
         colonne = min(
             (col for col, texte in entetes.items() if motif.search(texte)
-             and (categorie != "prix" or not _PRIX_EXCLU.search(texte))),
+             and (exclu is None or not exclu.search(texte))),
             key=lambda col: motif.fullmatch(entetes[col]) is None,
             default=None,
         )
@@ -448,10 +456,11 @@ def _colonnes_candidates(cellules: dict) -> dict:
     return candidats
 
 
-def _apercu_feuille(onglet: str | None, feuille: _Feuille, limite: int) -> dict:
+def _apercu_feuille(onglet: str | None, feuille: _Feuille, limite: int,
+                    motifs: dict, exclusions: dict) -> dict:
     from openpyxl.utils import get_column_letter
 
-    entetes, candidats, probable = {}, dict.fromkeys(_CANDIDATS), None
+    entetes, candidats, probable = {}, dict.fromkeys(motifs), None
     apercu = []
     for numero, ligne in enumerate(feuille.lignes, 1):
         if numero > 30 and len(apercu) >= limite:
@@ -461,7 +470,7 @@ def _apercu_feuille(onglet: str | None, feuille: _Feuille, limite: int) -> dict:
         if cellules and len(apercu) < limite:
             apercu.append({"ligne": numero, "cellules": cellules})
         if cellules and probable is None and numero <= 30:
-            colonnes = _colonnes_candidates(cellules)
+            colonnes = _colonnes_candidates(cellules, motifs, exclusions)
             if sum(col is not None for col in colonnes.values()) >= 2:
                 entetes, candidats, probable = cellules, colonnes, numero
     return {"onglet": onglet, "lignes": len(feuille.lignes), "colonnes": feuille.colonnes,
@@ -486,7 +495,7 @@ def apercu(dossier: Path, fichier: Path, lignes: int) -> dict:
             correspondance = _lire_correspondance(chemin)
     return {"ok": True, "fichier": nom, "format": source.suffix.lower()[1:],
             "empreinte": empreinte, "correspondance_enregistree": correspondance,
-            "feuilles": [_apercu_feuille(onglet, feuille, lignes)
+            "feuilles": [_apercu_feuille(onglet, feuille, lignes, _CANDIDATS, _EXCLUSIONS)
                          for onglet, feuille in feuilles.items()]}
 
 
