@@ -1,5 +1,5 @@
 """Tests de la base des prix : normalisation (unités, montants, formes) et
-`remporte prix apercu`. Tranche A, spec .claude/SPEC-trancheA-prix.md.
+`remporte prix apercu`.
 
 Fournisseurs et fichiers entièrement fictifs.
 """
