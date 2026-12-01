@@ -95,6 +95,8 @@ def indexer_base(source: Path, base: Path, *, a_transcrire: list[str] | None = N
         total = 0
         for fichier in fichiers_base(source, base):
             relatif = fichier.relative_to(source)
+            if len(relatif.parts) > 1 and relatif.parts[0] == "prix":
+                continue
             conversion = lecture.convertir(fichier)
             texte = (conversion.texte if conversion.statut == "ok"
                      else transcription.retrouver(base, relatif))

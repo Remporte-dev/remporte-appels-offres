@@ -16,7 +16,7 @@ from pathlib import Path
 from remporte import __version__
 from remporte import (
     cadre, candidature, charte, conversion, espace, export, formats, inventaire, lecture,
-    livraison, lots, recherche, transcription, travail,
+    livraison, lots, prix, recherche, transcription, travail,
 )
 from remporte.chemins import diagnostic_chemin_trop_long
 
@@ -27,8 +27,14 @@ def main(argv: list[str] | None = None) -> int:
             flux.reconfigure(encoding="utf-8")
         except (AttributeError, OSError, ValueError):
             pass
-    parser = _construire_parser()
-    args = parser.parse_args(argv)
+    arguments = sys.argv[1:] if argv is None else argv
+    commande_prix = arguments[:1] == ["prix"]
+    parser = _construire_parser(_ParseurPrix if commande_prix else _Parseur)
+    try:
+        args = parser.parse_args(arguments)
+    except espace.Erreur as erreur:
+        args = argparse.Namespace(commande="prix", json="--json" in arguments)
+        return _signaler_erreur(args, str(erreur))
     if getattr(args, "func", None) is None:
         parser.print_help()
         return 1
@@ -110,7 +116,12 @@ class _Parseur(argparse.ArgumentParser):
 # Construction du parseur
 # ---------------------------------------------------------------------------
 
-def _construire_parser() -> argparse.ArgumentParser:
+class _ParseurPrix(_Parseur):
+    def error(self, message: str) -> None:
+        raise espace.Erreur("Arguments de la commande prix invalides. Consultez `remporte prix --help`.")
+
+
+def _construire_parser(classe=None) -> argparse.ArgumentParser:
     communes = argparse.ArgumentParser(add_help=False)
     communes.add_argument(
         "--json", action="store_true",
@@ -123,7 +134,7 @@ def _construire_parser() -> argparse.ArgumentParser:
              "répertoire courant)",
     )
 
-    parser = _Parseur(
+    parser = (classe or _Parseur)(
         prog="remporte",
         description="Répondre à un appel d'offres publics avec votre agent IA : "
                     "lecture du DCE, analyse, plan, rédaction, export.",
@@ -262,6 +273,29 @@ def _construire_parser() -> argparse.ArgumentParser:
     pb.add_argument("--limite", type=int, default=5)
     pb.set_defaults(func=_cmd_base_chercher)
 
+    p = sous.add_parser("prix", help="base des prix de l'entreprise")
+    actions = p.add_subparsers(dest="sous_commande", metavar="action", required=True)
+    pp = actions.add_parser("apercu", parents=[communes],
+                            help="voir le contenu d'un tarif ou d'un bordereau")
+    pp.add_argument("fichier", metavar="FICHIER")
+    pp.add_argument("--lignes", type=int, default=15, metavar="N",
+                    help="lignes non vides par onglet (de 1 à 100, défaut 15)")
+    pp = actions.add_parser("importer", parents=[communes], help="importer des prix HT")
+    pp.add_argument("fichier", nargs="?", metavar="FICHIER")
+    pp.add_argument("--correspondance", type=Path, metavar="FICHIER",
+                    help="correspondance des colonnes validée")
+    pp.add_argument("--tout", action="store_true", help="réimporter les fichiers à correspondance")
+    actions.add_parser("etat", parents=[communes], help="voir les fichiers importés et à importer")
+    pp = actions.add_parser("chercher", parents=[communes], help="chercher des prix et leur source")
+    pp.add_argument("texte", nargs="?", default="", metavar="TEXTE")
+    pp.add_argument("--unite", help="garder les prix de cette unité")
+    pp.add_argument("--reference", help="début de la référence")
+    pp.add_argument("--fournisseur", help="tout ou partie du nom du fournisseur")
+    pp.add_argument("--nature", help="nature du prix")
+    pp.add_argument("--limite", type=int, default=10, metavar="K",
+                    help="nombre de résultats (de 1 à 100, défaut 10)")
+    p.set_defaults(func=_cmd_prix)
+
     p = sous.add_parser("guide", help="méthode d'une étape (sans argument : liste)")
     p.add_argument("etape", nargs="?", default=None, metavar="ETAPE")
     p.set_defaults(func=_cmd_guide)
@@ -311,7 +345,7 @@ def _sortie_json(objet) -> None:
 
 def _signaler_erreur(args, message: str, code: int = 1) -> int:
     commandes_json = {"init", "etat", "lots", "livraison", "convertir", "candidature",
-                      "exporter", "transcription"}
+                      "exporter", "transcription", "prix"}
     if getattr(args, "json", False) and args.commande in commandes_json:
         _sortie_json({"ok": False, "erreur": message})
     else:
@@ -979,11 +1013,96 @@ def _cmd_base_chercher(args) -> int:
     return 0
 
 
+def _cmd_prix(args) -> int:
+    dossier = prix.dossier_prix()
+    action = args.sous_commande
+    if action == "apercu":
+        if not 1 <= args.lignes <= 100:
+            raise espace.Erreur("--lignes doit être compris entre 1 et 100.")
+        resultat = prix.apercu(dossier, Path(args.fichier), args.lignes)
+    elif action == "importer":
+        if args.tout:
+            if args.fichier is not None or args.correspondance is not None:
+                raise espace.Erreur("--tout s'utilise seul.")
+            resultat = prix.importer_tout(dossier)
+        else:
+            if not args.fichier:
+                raise espace.Erreur("Indiquez un fichier de prix à importer ou utilisez --tout.")
+            resultat = prix.importer(dossier, Path(args.fichier), args.correspondance)
+    elif action == "etat":
+        resultat = prix.etat(dossier)
+    else:
+        if not 1 <= args.limite <= 100:
+            raise espace.Erreur("--limite doit être comprise entre 1 et 100.")
+        resultat = prix.chercher(dossier, args.texte, unite=args.unite, reference=args.reference,
+                                 fournisseur=args.fournisseur, nature=args.nature, limite=args.limite)
+    if args.json:
+        _sortie_json(resultat)
+    else:
+        _afficher_prix(action, resultat)
+    return 0
+
+
+def _afficher_prix(action: str, resultat: dict) -> None:
+    if resultat.get("message"):
+        print(resultat["message"])
+    if action == "apercu":
+        libelles = dict(zip(("prix", "designation", "reference", "unite", "fournisseur", "famille", "date"),
+                            ("Prix", "Désignation", "Référence", "Unité", "Fournisseur", "Famille", "Date")))
+        for feuille in resultat["feuilles"]:
+            print(f"{feuille['onglet'] or resultat['fichier']} — {feuille['lignes']} lignes, "
+                  f"{feuille['colonnes']} colonnes")
+            print(f"En-tête probable : {feuille['ligne_entete_probable'] or 'aucun'}")
+            candidats = ", ".join(f"{libelles[nom]} {col}"
+                                  for nom, col in feuille["colonnes_candidates"].items() if col)
+            print(f"Colonnes candidates : {candidats or 'aucune'}")
+            for ligne in feuille["apercu"]:
+                cellules = " | ".join(f"{col} : {texte}" for col, texte in ligne["cellules"].items())
+                print(f"Ligne {ligne['ligne']} : {cellules}")
+    elif action == "importer":
+        for fichier in resultat.get("fichiers", [resultat]):
+            if not fichier["ok"]:
+                print(f"{fichier['fichier']} — {fichier['erreur']}")
+                continue
+            print(f"{fichier['fichier']} — {fichier['importes']} prix importés, "
+                  f"{fichier['ignorees']['total']} lignes ignorées")
+            for cle in ("message", "alerte"):
+                if fichier.get(cle) and (cle != "message" or fichier is not resultat):
+                    print(fichier[cle])
+        if resultat.get("sans_correspondance"):
+            print("Sans correspondance : " + ", ".join(resultat["sans_correspondance"]))
+    elif action == "etat":
+        sources = resultat["sources"]
+        print(_tableau_texte(["Fichier", "Prix", "État", "Date du tarif"], [
+            [s["fichier"], _nombre(s["prix"]), s["etat"], s["date_tarif"]] for s in sources
+        ]))
+        for titre, fichiers in (
+            ("À importer", resultat["a_importer"]),
+            ("À réimporter", [s["fichier"] for s in sources if s["etat"] == "modifié depuis l'import"]),
+        ):
+            if fichiers:
+                print(f"{titre} : " + ", ".join(fichiers))
+        for source in sources:
+            if source["alerte"]:
+                print(f"{source['fichier']} — {source['alerte']}")
+    else:
+        if not resultat["resultats"]:
+            print("Aucun prix ne correspond.")
+        for trouve in resultat["resultats"]:
+            source = trouve["source"]
+            ligne = prix.citer_ligne(source["onglet"], source["ligne"])
+            montant = f"{trouve['prix_unitaire_ht']:.4f}".rstrip("0").rstrip(".").replace(".", ",")
+            alerte = f" — {trouve['alerte']}" if trouve["alerte"] else ""
+            print(f"{trouve['designation']} — {montant} € HT / {trouve['unite']} "
+                  f"({trouve['nature']}) — {source['fichier']}, {ligne}{alerte}")
+
+
 GUIDES_ANNEXES = {
     "livrables": "quel livrable, quelle méthode (à lire en premier)",
     "formats": "limite de pages, fichier imposé, soutenance",
     "cadre-reponse": "répondre dans le cadre de réponse technique de l'acheteur",
     "chiffrage": "remplir un bordereau de prix (BPU, DPGF, DQE)",
+    "prix": "importer et retrouver les prix de l'entreprise",
     "visuels": "planning, organigramme, schémas",
     "soutenance": "support préparé sur les fichiers de l'entreprise",
     "excel": "répondre dans un fichier Excel ou Word imposé",

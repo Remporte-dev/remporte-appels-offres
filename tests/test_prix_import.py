@@ -326,7 +326,9 @@ def test_reimport_sans_correspondance_explicite(espace, capsys):
     donnees = refus_json(capsys, "Pas de correspondance enregistrée",
                          "prix", "importer", str(nouveau), "--json")
     assert "--correspondance" in donnees["erreur"]
-    assert etat_json(capsys) == apres
+    refuse = etat_json(capsys)
+    assert refuse["sources"] == apres["sources"] and refuse["prix"] == apres["prix"]
+    assert refuse["a_importer"] == ["tarif-nouveau.xlsx"]
 
 
 # ---------------------------------------------------------------------------
@@ -473,7 +475,7 @@ def test_unite_commune_quantite_tarifee(espace, capsys):
     """Sans colonne d'unité : l'unité commune et la quantité tarifée s'appliquent."""
     tarif = deposer_tarif(espace, nom="tarif-fourreau.xlsx")
     corr = fabriquer_correspondance(espace / "corr.json", correspondance_base(
-        ligne_entete=1,
+        onglet="Feuil1", ligne_entete=1,
         colonnes={"designation": "A", "prix": "B"},
         unite="m", quantite_tarifee=100))
     # on remplace le classeur par une grille en-tête ligne 1
@@ -511,7 +513,7 @@ def test_dates_et_alerte_age(espace, capsys):
                                               onglet="Produits", ligne_entete=1,
                                               colonnes={"designation": "A",
                                                         "prix": "B", "date": "C"},
-                                              date_tarif=None))
+                                              unite="u", date_tarif=None))
     donnees = importer_tarif_base(capsys, dates, corr_dates)
     assert donnees["date_tarif"] == d20.isoformat()  # la plus ancienne importée
     code, donnees = run_json(capsys, "prix", "chercher", "sonde", "--json")
