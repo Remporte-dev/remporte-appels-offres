@@ -17,7 +17,7 @@ Suis `remporte guide soutenance` : demande d'abord le modèle PowerPoint ou
 Keynote de l'entreprise et les consignes du RC, écris le déroulé dans
 `06-soutenance.md`, puis compose le support avec tes propres outils.
 
-Avant la première commande, lance `remporte --version` : il faut Remporte CLI 1.0.3 ou plus récent. S'il manque, propose la mise en route de Remporte et attends la fin de l'installation. S'il est plus ancien, propose `uv tool install --upgrade remporte`, attends l'accord de l'utilisateur, puis reprends.
+Avant la première commande, lance `remporte --version` : il faut Remporte CLI 1.1.0 ou plus récent. S'il manque, propose la mise en route de Remporte et attends la fin de l'installation. S'il est plus ancien, propose `uv tool install --upgrade remporte`, attends l'accord de l'utilisateur, puis reprends.
 
 Exécute les commandes depuis le dossier de réponse (celui qui contient `.remporte/`).
 Depuis un autre dossier, utilise `--dossier "<chemin>"` seulement si l'aide de la commande

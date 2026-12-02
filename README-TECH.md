@@ -293,7 +293,8 @@ compétences, et l'absence de tout nom de client dans le dépôt.
 
 ## Publication
 
-1. Monter la version dans `pyproject.toml` et dans les trois manifestes du plugin.
+1. Monter la version dans `pyproject.toml`, dans les trois manifestes du plugin et dans la
+   phrase « Remporte CLI X.Y.Z ou plus récent » des compétences (un test le vérifie).
 2. Pousser l'étiquette `vX.Y.Z` sur `main` : `publication.yml` vérifie que l'étiquette
    correspond au paquet, relance les tests et publie sur PyPI par publication de confiance.
 3. Créer la release GitHub avec les archives de `releases/vX.Y.Z/`, chacune aussi copiée

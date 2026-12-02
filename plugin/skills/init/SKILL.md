@@ -21,7 +21,7 @@ Vérifie que tu peux lancer une commande et lire/écrire les fichiers du dossier
 
 ## 1. L'outil est-il installé ?
 
-Lance `remporte --version`. Il faut Remporte CLI 1.0.3 ou plus récent. Si la commande répond avec cette version ou une plus récente, passe à l'étape 2. Si elle est plus ancienne, propose `uv tool install --upgrade remporte`, attends l'accord de l'utilisateur, puis passe à l'étape 2.
+Lance `remporte --version`. Il faut Remporte CLI 1.1.0 ou plus récent. Si la commande répond avec cette version ou une plus récente, passe à l'étape 2. Si elle est plus ancienne, propose `uv tool install --upgrade remporte`, attends l'accord de l'utilisateur, puis passe à l'étape 2.
 
 Sinon, propose d'installer l'outil Remporte et attends l'accord de l'utilisateur.
 Vérifie ensuite `uv --version`.

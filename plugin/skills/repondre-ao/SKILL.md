@@ -163,4 +163,4 @@ régénérer un livrable.
 N'invente jamais une information sur l'entreprise : `remporte fiche`,
 `remporte base chercher`, ou `[à compléter : …]`.
 
-Remporte CLI est une dépendance externe : le plugin ne l'installe pas. Avant la première commande, lance `remporte --version` : il faut Remporte CLI 1.0.3 ou plus récent. S'il manque, propose la mise en route de Remporte et attends la fin de l'installation. S'il est plus ancien, propose `uv tool install --upgrade remporte`, attends l'accord de l'utilisateur, puis reprends.
+Remporte CLI est une dépendance externe : le plugin ne l'installe pas. Avant la première commande, lance `remporte --version` : il faut Remporte CLI 1.1.0 ou plus récent. S'il manque, propose la mise en route de Remporte et attends la fin de l'installation. S'il est plus ancien, propose `uv tool install --upgrade remporte`, attends l'accord de l'utilisateur, puis reprends.
