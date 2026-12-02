@@ -70,6 +70,7 @@ it something. You then reopen your agent so that it loads the plugin.
    ```
    Remporte/
      ressources/                your documents and the company profile
+       prix/                    your supplier price lists and past filled-in bills of quantities
      DCEs/
        2026-05-mairie-voirie/   one folder per tender
          dce/                   the tender documents

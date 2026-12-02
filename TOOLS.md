@@ -91,6 +91,15 @@ la commande le trouve en remontant depuis le répertoire courant.
 | `remporte base chercher "<termes>"` | Chercher dans les documents de l'entreprise | `--limite N`, `--json` |
 | `remporte fiche` | Lire la fiche entreprise que consultent tous les agents | `--creer` (depuis le gabarit, si elle n'existe pas), `--json` |
 
+### Base des prix de l'entreprise
+
+| Commande | Rôle | Options |
+|---|---|---|
+| `remporte prix apercu <FICHIER>` | Montrer les onglets et les premières lignes d'un tarif ou d'un ancien bordereau, avant de l'importer | `--lignes N`, `--json` |
+| `remporte prix importer <FICHIER>` | Importer un tarif fournisseur ou un ancien bordereau rempli ; chaque prix garde sa source (fichier, onglet, ligne) | `--correspondance FICHIER`, `--tout`, `--json` |
+| `remporte prix etat` | Fichiers importés, nombre de prix, tarifs anciens ou modifiés depuis leur import | `--json` |
+| `remporte prix chercher "<texte>"` | Chercher un prix de l'entreprise, avec sa source | `--unite`, `--reference`, `--fournisseur`, `--nature`, `--limite N`, `--json` |
+
 ### Dossier de réponse
 
 | Commande | Rôle | Options |
@@ -157,6 +166,7 @@ besoin, plutôt que de tout charger au départ.
 | `livrables` | Quel livrable, quelle méthode. À lire en premier |
 | `formats` | Limite de pages, fichier imposé, soutenance |
 | `cadre-reponse` | Répondre dans le cadre de réponse technique de l'acheteur |
+| `prix` | Importer les tarifs et anciens bordereaux de l'entreprise, puis y chercher ses prix |
 | `chiffrage` | Remplir un bordereau de prix (BPU, DPGF, DQE) |
 | `excel` | Répondre dans un fichier Excel ou Word imposé |
 | `candidature` | DC1, DC2, DC4 |
