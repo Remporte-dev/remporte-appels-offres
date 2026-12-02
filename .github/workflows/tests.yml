@@ -52,6 +52,40 @@ jobs:
           remporte etat --dossier $reponse
           remporte lire RC.txt --dossier $reponse
 
+      - name: DCE piégé (nom trop long, chemin profond) et pièce désignée par dce/
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $zip = Join-Path $env:RUNNER_TEMP 'dce-piege.zip'
+          $reponse = Join-Path $env:RUNNER_TEMP 'reponse-piege'
+          $fabrique = Join-Path $env:RUNNER_TEMP 'fabrique_zip.py'
+          @'
+          import sys, zipfile
+          profond = "DCE/" + "/".join(f"dossier-profond-{i:02d}" for i in range(14)) + "/Annexe profonde.txt"
+          with zipfile.ZipFile(sys.argv[1], "w") as z:
+              z.writestr("DCE/A premier.txt", "Reglement de la consultation : valeur technique 60 %.")
+              z.writestr("DCE/" + "n" * 300 + ".txt", "nom trop long")
+              z.writestr(profond, "annexe rangee profond")
+              z.writestr("DCE/Z dernier.txt", "Cahier des clauses techniques particulieres.")
+          '@ | Set-Content -Path $fabrique -Encoding utf8
+          uv run --no-project python $fabrique $zip
+          $sortie = remporte init $zip --dossier $reponse --json | Out-String
+          $etat = $sortie | ConvertFrom-Json
+          $chemins = @($etat.pieces | ForEach-Object { $_.chemin })
+          $noms = @($etat.non_extraits | ForEach-Object { $_.nom })
+          Write-Output "Pièces : $($chemins -join ' | ')"
+          Write-Output "Non extraits : $($noms -join ' | ')"
+          if ($chemins -notcontains 'DCE/A premier.txt') { throw 'Le fichier placé avant le nom trop long manque.' }
+          if ($chemins -notcontains 'DCE/Z dernier.txt') { throw 'Le fichier placé après le nom trop long manque.' }
+          $long = @($etat.non_extraits | Where-Object { $_.nom -like 'DCE/nnnnnnnnnn*' })
+          if (-not $long) { throw 'Le nom trop long n''est pas rapporté.' }
+          Write-Output "Motif du nom trop long : $($long[0].motif)"
+          if ($long[0].motif -notlike 'chemin trop long*') { throw 'Le nom trop long n''est pas reconnu comme tel : l''utilisateur ne verrait pas le remède.' }
+          $profond = @($chemins + $noms) | Where-Object { $_ -like '*Annexe profonde.txt' }
+          if (-not $profond) { throw 'Le fichier profond n''est ni extrait ni rapporté.' }
+          remporte pieces --dossier $reponse
+          remporte lire 'dce/DCE/Z dernier.txt' --dossier $reponse
+          remporte lire 'dce\DCE\A premier.txt' --dossier $reponse
+
       - name: Installation du plugin dans Claude Code
         run: |
           $PSNativeCommandUseErrorActionPreference = $true

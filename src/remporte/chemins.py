@@ -14,12 +14,16 @@ def diagnostic_chemin_trop_long(erreur: BaseException) -> str | None:
         return None
     chemin = erreur.filename2 or erreur.filename
     code_windows = getattr(erreur, "winerror", None)
-    # Windows peut signaler un composant trop long comme nom invalide (123).
-    composant_long = code_windows == 123 and chemin and any(
+    # Windows signale un composant trop long comme nom invalide : code 123, ou
+    # EINVAL sans code quand le fichier est ouvert par la bibliothèque C.
+    composant_long = (code_windows == 123 or erreur.errno == errno.EINVAL) and chemin and any(
         len(partie.encode("utf-16-le", errors="surrogatepass")) > 510
         for partie in os.fsdecode(chemin).replace("\\", "/").split("/")
     )
-    if erreur.errno != errno.ENAMETOOLONG and code_windows != 206 and not composant_long:
+    # Sans chemins longs activés, Windows signale un chemin trop profond comme introuvable (3).
+    introuvable_long = code_windows == 3 and chemin and len(os.fsdecode(chemin)) >= 260
+    if (erreur.errno != errno.ENAMETOOLONG and code_windows != 206
+            and not composant_long and not introuvable_long):
         return None
     precision = f" : {chemin}" if chemin else ""
     return (f"Chemin trop long pour le système{precision}. "

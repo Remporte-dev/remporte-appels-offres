@@ -187,7 +187,8 @@ def enregistrer(dossier: Path, donnees: dict, piece: dict, fichier: Path) -> dic
         racine / "etat.json": json.dumps(donnees, ensure_ascii=False, indent=2,
                                         allow_nan=False).encode("utf-8"),
     })
-    espace._ecrire_inventaire(dossier, donnees["pieces"], Path(donnees["source"]))
+    espace._ecrire_inventaire(dossier, donnees["pieces"], Path(donnees["source"]),
+                             espace.fichiers_non_extraits(donnees))
     passages = recherche.indexer_dce(dossier)
     return {"type": classement.type, "caracteres": len(texte), "passages": passages}
 

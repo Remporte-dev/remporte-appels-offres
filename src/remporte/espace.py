@@ -72,7 +72,7 @@ def initialiser(source: Path, dossier: Path, *, forcer: bool = False) -> dict:
     racine_dce = dossier / "dce"
     precedent = _etat_precedent(dossier)
     precedentes = _pieces_importees(precedent)
-    importees, retirees = _importer_dce(source, racine_dce, precedentes)
+    importees, retirees, non_extraits = _importer_dce(source, racine_dce, precedentes)
     fichiers = lister_fichiers(racine_dce)
     anciennes_pieces = precedent.get("pieces")
     if isinstance(anciennes_pieces, list):
@@ -94,11 +94,12 @@ def initialiser(source: Path, dossier: Path, *, forcer: bool = False) -> dict:
         "pieces": pieces,
         "importees": sorted(importees),
         "retirees": retirees,
+        "non_extraits": non_extraits,
     }
     (dossier / ".remporte" / "etat.json").write_text(
         json.dumps(donnees, ensure_ascii=False, indent=2, allow_nan=False), encoding="utf-8"
     )
-    _ecrire_inventaire(dossier, pieces, source)
+    _ecrire_inventaire(dossier, pieces, source, non_extraits)
     return donnees
 
 
@@ -121,17 +122,26 @@ def _pieces_importees(donnees: dict) -> set[str]:
     return {chemin for chemin in importees if isinstance(chemin, str)}
 
 
-def _importer_dce(source: Path, racine: Path, precedentes: set[str]) -> tuple[set[str], list[str]]:
+def fichiers_non_extraits(donnees: dict) -> list[dict]:
+    """Fichiers du DCE non extraits d'etat.json ; un dossier plus ancien n'a pas la clé."""
+    entrees = donnees.get("non_extraits")
+    return entrees if isinstance(entrees, list) else []
+
+
+def _importer_dce(source: Path, racine: Path,
+                   precedentes: set[str]) -> tuple[set[str], list[str], list[dict]]:
     if source.samefile(racine):
         chemins = {p.relative_to(racine).as_posix() for p in lister_fichiers(racine)}
-        return precedentes & chemins, []
+        return precedentes & chemins, [], []
 
     # Lire à part la nouvelle source isole ses pièces, y compris celles des ZIP imbriqués.
     with TemporaryDirectory(dir=racine.parent / ".remporte") as temporaire:
         base = Path(temporaire)
-        fichiers, complet = decompresser_avec_etat(source, base)
+        fichiers, complet, non_extraits = decompresser_avec_etat(source, base)
         if precedentes and not complet:
-            raise Erreur(f"Réimport du DCE arrêté : extraction incomplète de {source}")
+            noms = ", ".join(entree["nom"] for entree in non_extraits)
+            raise Erreur(f"Réimport du DCE arrêté : extraction incomplète de {source}"
+                         + (f" — non extraits : {noms}" if noms else ""))
         importees = {p.relative_to(base).as_posix() for p in fichiers}
         racine_resolue = racine.resolve()
         for chemin in importees:
@@ -143,7 +153,7 @@ def _importer_dce(source: Path, racine: Path, precedentes: set[str]) -> tuple[se
             destination = racine / fichier.relative_to(base)
             destination.parent.mkdir(parents=True, exist_ok=True)
             fichier.replace(destination)
-    return importees, retirees
+    return importees, retirees, non_extraits
 
 
 def _retirer_disparues(racine: Path, disparues: set[str]) -> list[str]:
@@ -204,8 +214,10 @@ def _lister_et_convertir(fichiers: list[Path], dossier: Path) -> list[dict]:
     return pieces
 
 
-def _ecrire_inventaire(dossier: Path, pieces: list[dict], source: Path) -> None:
-    """Génère 01-pieces.md : tableau, pièces non converties, attendues, ligne Remporte."""
+def _ecrire_inventaire(dossier: Path, pieces: list[dict], source: Path,
+                       non_extraits: list[dict]) -> None:
+    """Génère 01-pieces.md : tableau, fichiers non extraits, pièces non converties,
+    attendues, ligne Remporte."""
     from remporte import ecritures, lots
 
     try:
@@ -233,6 +245,9 @@ def _ecrire_inventaire(dossier: Path, pieces: list[dict], source: Path) -> None:
             f"| {statut} | {pages} | {texte} |"
         )
     problemes = [p for p in pieces if p["statut"] != "ok"]
+    if non_extraits:
+        lignes += ["", "## Fichiers du DCE non extraits", ""]
+        lignes += [f"- `{_nom(e['nom'])}` : {e['motif']}" for e in non_extraits]
     lignes += ["", "## Pièces non converties", ""]
     if problemes:
         for p in problemes:
