@@ -3,6 +3,7 @@ et dossier source dont un sous-dossier ne peut pas être créé."""
 
 from __future__ import annotations
 
+import errno
 import json
 import os
 from pathlib import Path
@@ -76,3 +77,16 @@ def test_init_sur_dossier_source_sous_dossier_impossible_sort_en_zero(tmp_path, 
     donnees = json.loads(capsys.readouterr().out)
     assert [e["nom"] for e in donnees["non_extraits"]] == ["profond/niveau/Annexe.txt"]
     assert sorted(p["chemin"] for p in donnees["pieces"]) == ["Z dernier.txt", "lisible/RC.txt"]
+
+
+def test_nom_trop_long_rejete_par_la_bibliotheque_c_de_windows():
+    """Sous Windows, `open` passe par la bibliothèque C : un composant de plus de
+    255 caractères y sort en EINVAL (« Invalid argument »), sans code Windows."""
+    nom = "C:\\Remporte\\DCEs\\dce\\DCE\\Plan-" + "a" * 300 + ".pdf"
+    erreur = OSError(errno.EINVAL, "Invalid argument", nom)
+    assert diagnostic_chemin_trop_long(erreur)
+
+
+def test_argument_invalide_sur_nom_court_reste_tel_quel():
+    erreur = OSError(errno.EINVAL, "Invalid argument", "C:\\dce\\Plan:v2.pdf")
+    assert diagnostic_chemin_trop_long(erreur) is None

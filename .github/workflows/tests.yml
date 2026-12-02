@@ -76,7 +76,10 @@ jobs:
           Write-Output "Non extraits : $($noms -join ' | ')"
           if ($chemins -notcontains 'DCE/A premier.txt') { throw 'Le fichier placé avant le nom trop long manque.' }
           if ($chemins -notcontains 'DCE/Z dernier.txt') { throw 'Le fichier placé après le nom trop long manque.' }
-          if (-not ($noms | Where-Object { $_ -like 'DCE/nnnnnnnnnn*' })) { throw 'Le nom trop long n''est pas rapporté.' }
+          $long = @($etat.non_extraits | Where-Object { $_.nom -like 'DCE/nnnnnnnnnn*' })
+          if (-not $long) { throw 'Le nom trop long n''est pas rapporté.' }
+          Write-Output "Motif du nom trop long : $($long[0].motif)"
+          if ($long[0].motif -notlike 'chemin trop long*') { throw 'Le nom trop long n''est pas reconnu comme tel : l''utilisateur ne verrait pas le remède.' }
           $profond = @($chemins + $noms) | Where-Object { $_ -like '*Annexe profonde.txt' }
           if (-not $profond) { throw 'Le fichier profond n''est ni extrait ni rapporté.' }
           remporte pieces --dossier $reponse

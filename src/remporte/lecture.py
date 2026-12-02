@@ -208,8 +208,9 @@ def _copier_dossier(source: Path, cible: Path, budget: _Budget) -> list[dict]:
             relatif = origine.relative_to(source)
             destination = cible / relatif
             try:
-                destination.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copy2(origine, destination)
+                os.makedirs(destination.parent, exist_ok=True)
+                shutil.copyfile(origine, destination)
+                shutil.copystat(origine, destination)
             except OSError as erreur:
                 _retirer_partiel(destination)
                 budget.complet = False
