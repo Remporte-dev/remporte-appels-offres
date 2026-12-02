@@ -14,13 +14,14 @@ import shutil
 import sqlite3
 import tempfile
 import unicodedata
+import warnings
 from collections import Counter
 from contextlib import closing, contextmanager, suppress
 from dataclasses import dataclass
 from datetime import date, datetime
 from pathlib import Path
 
-from remporte import ecritures, espace, lecture, recherche, travail
+from remporte import ecritures, espace, lecture, travail
 from remporte.chemins import diagnostic_chemin_trop_long
 
 _EXTENSIONS = {".xlsx", ".xlsm", ".xls", ".ods", ".csv"}
@@ -48,19 +49,31 @@ _UNITES = {
     "h": "h|hr|heure|heures|hur",
     "j": "j|jour|jours",
     "lot": "lot",
-    "paire": "paire|paires|pr",
+    "paquet": "paquet|paquets|pqt|pk|pki|pkn|pack|packs",
+    "paire": "paire|paires|pr|par",
     "rouleau": "rouleau|rouleaux|rlx",
     "boite": "boite|boites|bte",
     "couronne": "couronne|couronnes",
+    "sachet": "sachet|sachets",
     "sac": "sac|sacs",
 }
 _UNITE_NORMALISEE = {
-    forme: unite for unite, formes in _UNITES.items() for forme in formes.split("|")
+    forme: (unite, 1) for unite, formes in _UNITES.items() for forme in formes.split("|")
 }
+_UNITE_NORMALISEE.update(dict.fromkeys(("km", "kml", "kilometre", "kilometres"), ("m", 1000)))
 _CONDUCTEURS = re.compile(
     r"(\d{1,2})\s*[xX×gG*]\s*(\d{1,3}(?:[.,]\d{1,2})?)(?:\s*mm[2²])?",
     re.IGNORECASE,
 )
+# « lot de 50 », ou « x50 » en fin de désignation, tarifié pour un seul lot : prix à la
+# pièce si l'unité est l'une de celles-ci. « xN » seulement pour une taille de
+# conditionnement : « Commande rotative x160 » est un calibre (tarif Hager 2026).
+_LOT_DE = re.compile(r"\b(?:lot|boite|sachet|paquet|sac|carton) de (\d+)"
+                     r"|(?:^|\s)x(10|20|25|50|100)$")
+_UNITES_LOT = frozenset(("u", "lot", "paquet", "boite", "sachet", "sac"))
+# Jetons d'une recherche : un nombre décimal seul, ou une suite de lettres et chiffres
+# reliée par -, / ou . (une référence).
+_JETONS_RECHERCHE = re.compile(r"(?P<nombre>\d+[.,]\d+)|(?P<mot>[^\W_]+(?:[-/.][^\W_]+)*)")
 _BASE = Path(travail.RESSOURCES, ".index", "prix.sqlite")
 _PRIX_HT = ("Seuls les prix HT s'importent. Si le fichier n'affiche que des prix TTC, "
             "demandez à l'utilisateur un tarif HT : ne convertissez pas.")
@@ -94,9 +107,10 @@ def normaliser_unite(texte) -> tuple[str, float] | None:
     forme = _sans_accents(_texte(texte)).replace("²", "2").replace("³", "3")
     forme = re.sub(r"^(?:(?:€?/|le |la |les |par )\s*)+", "", forme).rstrip(". ")
     motif = re.fullmatch(r"(\d+)?\s*(\D.*)", forme)
-    if motif is None or (unite := _UNITE_NORMALISEE.get(motif[2])) is None:
+    if motif is None or (normalisee := _UNITE_NORMALISEE.get(motif[2])) is None:
         return None
-    quantite = float(motif[1] or "1")
+    unite, quantite_unite = normalisee
+    quantite = float(motif[1] or "1") * quantite_unite
     return (unite, quantite) if math.isfinite(quantite) else None
 
 
@@ -128,15 +142,49 @@ def lire_montant(valeur) -> float | None:
     return _lire_nombre(valeur)
 
 
-def _forme_conducteurs(motif: re.Match) -> str:
+def _section(motif: re.Match) -> str:
     section = motif[2].replace(",", ".")
     if "." in section:
         section = section.rstrip("0").rstrip(".")
-    return f"{motif[1]}g{section.replace('.', 'v')}"
+    return section.replace(".", "v")
+
+
+def _forme_conducteurs(motif: re.Match) -> str:
+    return f"{motif[1]}g{_section(motif)}"
 
 
 def formes_normalisees(texte: str) -> str:
     return " ".join(dict.fromkeys(_forme_conducteurs(m) for m in _CONDUCTEURS.finditer(texte)))
+
+
+def _formes_indexees(texte: str) -> str:
+    """Formes normalisées, chacune suivie de sa section seule (`3G1,5` → `3g1v5 1v5`) :
+    « 1,5 » doit retrouver « 3G1,5 », dont la désignation ne porte que « 3g1 » et « 5 »."""
+    formes = []
+    for motif in _CONDUCTEURS.finditer(texte):
+        formes += [_forme_conducteurs(motif), _section(motif)]
+    return " ".join(dict.fromkeys(formes))
+
+
+def _requete_prix(texte: str) -> str:
+    """Requête FTS5 de la base des prix, distincte de `recherche._requete_fts`.
+    Les conducteurs gardent leur forme normalisée ; une suite de lettres et chiffres
+    reliée par `-`, `/` ou `.` devient une phrase de toutes ses parties, même d'un
+    caractère (« H07V-U » → "h07v u") ; un nombre décimal seul cherche ses deux
+    chiffres ou la section (« 1,5 » → "1 5" OR "1v5"). Les autres mots d'au moins
+    deux caractères restent des termes, reliés par OR. La casse est pliée, FTS5 aussi."""
+    alternatives = []
+    for jeton in _JETONS_RECHERCHE.finditer(_CONDUCTEURS.sub(_forme_conducteurs, texte.lower())):
+        if jeton["nombre"] is not None:
+            a, b = re.split(r"[.,]", jeton["nombre"])
+            alternatives += [f'"{a} {b}"', f'"{a}v{b}"']
+            continue
+        mot = jeton["mot"]
+        if re.search(r"[-/.]", mot):
+            mot = " ".join(re.split(r"[-/.]", mot))
+        if len(mot) >= 2:
+            alternatives.append(f'"{mot}"')
+    return " OR ".join(alternatives)
 
 
 def _date(valeur) -> str | None:
@@ -344,14 +392,14 @@ def _lire_feuilles(chemin: Path) -> dict[str | None, _Feuille]:
             from openpyxl import load_workbook
 
             feuilles = {}
-            with chemin.open("rb") as fichier, closing(
-                load_workbook(fichier, read_only=True, data_only=True)
-            ) as classeur:
-                for feuille in classeur.worksheets:
-                    if (feuille.max_row or 0) * (feuille.max_column or 0) > budget[0]:
-                        raise _fichier_trop_grand()
-                    feuilles[feuille.title] = _collecter(
-                        feuille.iter_rows(values_only=True), budget)
+            with warnings.catch_warnings(), chemin.open("rb") as fichier:
+                warnings.simplefilter("ignore", UserWarning)
+                with closing(load_workbook(fichier, read_only=True, data_only=True)) as classeur:
+                    for feuille in classeur.worksheets:
+                        if (feuille.max_row or 0) * (feuille.max_column or 0) > budget[0]:
+                            raise _fichier_trop_grand()
+                        feuilles[feuille.title] = _collecter(
+                            feuille.iter_rows(values_only=True), budget)
             return feuilles
         if extension == ".xls":
             import xlrd
@@ -382,15 +430,19 @@ def _motifs_entete(mots: str) -> re.Pattern:
 
 
 _CANDIDATS = {nom: _motifs_entete(mots) for nom, mots in _NOMS_COLONNES.items()}
-_PRIX_EXCLU = _motifs_entete("total|tot|montant|ttc")
+_PRIX_EXCLU = _motifs_entete("total|tot|montant|ttc|page|classe|code|masse")
 
 
 def _colonnes_candidates(cellules: dict) -> dict:
     entetes = {colonne: _mots_entete(texte) for colonne, texte in cellules.items()}
     candidats = {}
     for categorie, motif in _CANDIDATS.items():
-        colonne = next((col for col, texte in entetes.items() if motif.search(texte)
-                        and (categorie != "prix" or not _PRIX_EXCLU.search(texte))), None)
+        colonne = min(
+            (col for col, texte in entetes.items() if motif.search(texte)
+             and (categorie != "prix" or not _PRIX_EXCLU.search(texte))),
+            key=lambda col: motif.fullmatch(entetes[col]) is None,
+            default=None,
+        )
         candidats[categorie] = colonne
         entetes.pop(colonne, None)
     return candidats
@@ -555,6 +607,12 @@ def _prix_ligne(cellules: dict, choix: _Choix, fournisseur: str | None,
     quantite *= choix.quantite * multiplicateur
     if not math.isfinite(quantite) or quantite <= 0 or not math.isfinite(montant / quantite):
         return _QUANTITE_ILLISIBLE
+    lot = (_LOT_DE.search(_sans_accents(designation))
+           if unite in _UNITES_LOT and quantite == 1 else None)
+    taille = int(lot[1] or lot[2]) if lot is not None else 0
+    if taille >= 2:
+        # « lot de 50 » tarifé pour un lot : prix à la pièce, cellule d'origine gardée.
+        unite, quantite = "u", float(taille)
     reference = _texte(cellules.get("reference"))
     date_colonne = _date(cellules.get("date"))
     date_tarif, origine = (date_colonne, "colonne") if date_colonne else date_defaut
@@ -675,12 +733,12 @@ def _stocker(connexion, relatif: str, empreinte: str, stat, correspondance: str,
                    :prix_ht, :prix_unitaire_ht, :nature, :date_tarif, :origine_date)""",
         (dict(ligne, source_id=source_id) for ligne in lignes),
     )
-    connexion.create_function("formes_normalisees", 1, formes_normalisees)
+    connexion.create_function("formes_indexees", 1, _formes_indexees)
     connexion.execute(
         """INSERT INTO prix_texte (rowid, designation, reference, famille, formes)
            SELECT id, designation, reference, famille,
-                  formes_normalisees(designation || ' ' || coalesce(reference, '') ||
-                                     ' ' || coalesce(famille, ''))
+                  formes_indexees(designation || ' ' || coalesce(reference, '') ||
+                                  ' ' || coalesce(famille, ''))
            FROM prix WHERE source_id = ?""",
         (source_id,),
     )
@@ -947,7 +1005,7 @@ def chercher(dossier: Path, texte: str, *, unite: str | None, reference: str | N
     index = _base(dossier)
     if not index.is_file():
         raise espace.Erreur(_BASE_VIDE)
-    match = recherche._requete_fts(_CONDUCTEURS.sub(_forme_conducteurs, texte))
+    match = _requete_prix(texte)
     vendeur = _sans_accents(fournisseur) if fournisseur else None
     filtres = (unite, unite, ref, ref, vendeur, vendeur, nature, nature)
     with _connexion(index, lecture_seule=True) as connexion:

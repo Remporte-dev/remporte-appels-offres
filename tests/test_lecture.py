@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import warnings
 import zipfile
 from pathlib import Path
 
+import pytest
 from conftest import (
     ecrire_pdf,
     fabriquer_docx,
@@ -165,6 +167,48 @@ def test_convertir_xlsx(tmp_path: Path):
     assert "## Feuille BPU" in conversion.texte
     assert "## Feuille DQE" in conversion.texte
     assert "| Désignation | Quantité | Prix |" in conversion.texte
+
+
+@pytest.mark.parametrize("lecteur", ["conversion", "apercu"])
+def test_lire_xlsx_sans_avertissement_extension(tmp_path: Path, lecteur: str):
+    from openpyxl import Workbook
+    from openpyxl.worksheet.datavalidation import DataValidation
+
+    from remporte.prix import apercu
+
+    original = tmp_path / "original.xlsx"
+    classeur = Workbook()
+    feuille = classeur.active
+    feuille.append(["Désignation", "Tarif"])
+    feuille.append(["Article fictif", 12.5])
+    validation = DataValidation(type="decimal", operator="greaterThan", formula1="0")
+    feuille.add_data_validation(validation)
+    validation.add("B2")
+    classeur.save(original)
+
+    piece = tmp_path / "extensions.xlsx"
+    # openpyxl écrit la validation standard. Ces extensions Excel déclenchent ses avertissements.
+    extensions = (
+        b'<extLst><ext uri="{CCE6A557-97BC-4B89-ADB6-D9C93CAAB3DF}"/>'
+        b'<ext uri="{00000000-0000-0000-0000-000000000000}"/></extLst>'
+    )
+    with zipfile.ZipFile(original) as source, zipfile.ZipFile(piece, "w") as cible:
+        for nom in source.namelist():
+            contenu = source.read(nom)
+            if nom == "xl/worksheets/sheet1.xml":
+                contenu = contenu.replace(b"</worksheet>", extensions + b"</worksheet>")
+            cible.writestr(nom, contenu)
+
+    with warnings.catch_warnings(record=True) as avertissements:
+        warnings.simplefilter("always", UserWarning)
+        if lecteur == "conversion":
+            conversion = convertir(piece)
+            assert conversion.statut == "ok"
+            assert "Article fictif" in conversion.texte
+        else:
+            donnees = apercu(tmp_path, piece, 15)
+            assert donnees["feuilles"][0]["colonnes_candidates"]["prix"] == "B"
+    assert avertissements == []
 
 
 def test_convertir_ods(tmp_path: Path):
