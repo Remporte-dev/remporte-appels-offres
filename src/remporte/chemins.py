@@ -19,7 +19,10 @@ def diagnostic_chemin_trop_long(erreur: BaseException) -> str | None:
         len(partie.encode("utf-16-le", errors="surrogatepass")) > 510
         for partie in os.fsdecode(chemin).replace("\\", "/").split("/")
     )
-    if erreur.errno != errno.ENAMETOOLONG and code_windows != 206 and not composant_long:
+    # Sans chemins longs activés, Windows signale un chemin trop profond comme introuvable (3).
+    introuvable_long = code_windows == 3 and chemin and len(os.fsdecode(chemin)) >= 260
+    if (erreur.errno != errno.ENAMETOOLONG and code_windows != 206
+            and not composant_long and not introuvable_long):
         return None
     precision = f" : {chemin}" if chemin else ""
     return (f"Chemin trop long pour le système{precision}. "

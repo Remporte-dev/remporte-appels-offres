@@ -11,6 +11,7 @@ import importlib.resources
 import json
 import re
 import sys
+import unicodedata
 from pathlib import Path
 
 from remporte import __version__
@@ -490,6 +491,8 @@ def _cmd_init(args) -> int:
     lues = sum(1 for p in pieces if p["statut"] == "ok")
     print(f"Dossier de réponse : {dossier}")
     print(f"Pièces : {len(pieces)} ({lues} converties)")
+    if donnees["non_extraits"]:
+        _afficher_non_extraits(donnees["non_extraits"])
     if donnees["retirees"]:
         print(f"Pièces retirées ({len(donnees['retirees'])}) :")
         for chemin in donnees["retirees"]:
@@ -502,6 +505,19 @@ def _cmd_init(args) -> int:
               "voir 01-pieces.md")
     print("Suite : remporte etat")
     return 0
+
+
+def _afficher_non_extraits(non_extraits: list[dict]) -> None:
+    """Fichiers que l'import n'a pas pu écrire, et la marche à suivre quand c'est
+    une question de longueur de chemin."""
+    pluriel = "s" if len(non_extraits) > 1 else ""
+    print(f"  ! {len(non_extraits)} fichier{pluriel} du DCE non extrait{pluriel} : "
+          "la réponse serait incomplète.")
+    for entree in non_extraits:
+        print(f"    - {entree['nom']} : {entree['motif']}")
+    if any(e["motif"] == lecture.MOTIF_CHEMIN_TROP_LONG for e in non_extraits):
+        print("    Raccourcissez ces noms ou placez l'espace de travail plus près de la racine "
+              "du disque, puis relancez remporte init --forcer.")
 
 
 def _cmd_etat(args) -> int:
@@ -597,7 +613,7 @@ def _cmd_pieces(args) -> int:
             {**p, "lot": libelles.get(f"dce/{p['chemin']}"),
              **({"a_transcrire": True} if p["chemin"] in scans else {})}
             for p in pieces
-        ]})
+        ], "non_extraits": espace.fichiers_non_extraits(donnees)})
         return 0
     lignes = [
         [p["type"], libelles.get(f"dce/{p['chemin']}", "—"), p["statut"],
@@ -612,6 +628,8 @@ def _cmd_pieces(args) -> int:
         if p["statut"] != "ok":
             renvoi = transcription.RENVOI if p["chemin"] in scans else ""
             print(f"  ! dce/{p['chemin']} : {p['statut']} — {p['motif']}{renvoi}")
+    for entree in espace.fichiers_non_extraits(donnees):
+        print(f"  ! non extrait : {entree['nom']} — {entree['motif']}")
     return 0
 
 
@@ -625,13 +643,30 @@ def _page_du_texte(texte: str, numero: int) -> str | None:
     return None
 
 
+def _normaliser(texte: str) -> str:
+    """Forme Unicode composée, « / » pour séparateur, minuscules : un chemin se
+    compare à un fragment copié sous macOS (forme décomposée) ou depuis Windows
+    (`\\`)."""
+    return unicodedata.normalize("NFC", texte).replace("\\", "/").lower()
+
+
+def _fragment_normalise(demande: str, racine: str = "dce/") -> str:
+    """Fragment tel qu'il se compare aux chemins : `_normaliser`, sans « ./ » ni
+    le préfixe de la racine (« dce/ » des pièces, « ressources/ » de la base)."""
+    fragment = _normaliser(demande).strip()
+    for prefixe in ("./", racine):
+        if fragment.startswith(prefixe):
+            fragment = fragment[len(prefixe):]
+    return fragment
+
+
 def _chercher_piece(pieces: list[dict], demande: str) -> tuple[dict | None, str]:
-    fragment = demande.lower()
+    fragment = _fragment_normalise(demande)
     # `remporte lire rc` doit trouver « Reglement de la consultation.pdf » :
     # un type de pièce connu se cherche d'abord dans l'inventaire.
     candidats = [p for p in pieces if p.get("type", "").lower() == fragment]
     if not candidats:
-        candidats = [p for p in pieces if fragment in p["chemin"].lower()]
+        candidats = [p for p in pieces if fragment in _normaliser(p["chemin"])]
     if len(candidats) == 1:
         return candidats[0], ""
     if not candidats:
@@ -783,8 +818,8 @@ def _cmd_cadre(args) -> int:
         return 1
     pieces = donnees["pieces"]
     if args.fragment:
-        candidats = [p for p in pieces
-                     if args.fragment.lower() in p["chemin"].lower()]
+        fragment = _fragment_normalise(args.fragment)
+        candidats = [p for p in pieces if fragment in _normaliser(p["chemin"])]
         if not candidats:
             print(f"Aucune pièce dont le chemin contient « {args.fragment} ».")
             return 1
@@ -962,8 +997,8 @@ def _cmd_transcription(args) -> int:
         base = recherche.chemin_base()
         pdfs = [p.relative_to(source) for p in recherche.fichiers_base(source, base)
                 if p.suffix.lower() == ".pdf"]
-        fragment = args.fragment.lower()
-        candidats = [p for p in pdfs if fragment in p.as_posix().lower()]
+        fragment = _fragment_normalise(args.fragment, "ressources/")
+        candidats = [p for p in pdfs if fragment in _normaliser(p.as_posix())]
         if len(candidats) != 1:
             chemins = "\n".join(p.as_posix() for p in candidats or pdfs)
             message = (f"Plusieurs PDF correspondent à « {args.fragment} ». Précisez le fragment."

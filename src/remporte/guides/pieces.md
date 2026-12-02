@@ -7,7 +7,9 @@
    plus loin (`remporte guide transcription`). Si une pièce est « illisible »,
    ou si tu ne sais pas lire les images, dis-le à l'utilisateur tout de suite :
    il faudra une version texte. Si c'est le RC ou le CCTP, c'est bloquant pour
-   l'analyse.
+   l'analyse. Si `01-pieces.md` liste des fichiers du DCE non extraits, dis-le
+   aussi tout de suite, avec le remède que donne `remporte init` : sans eux, la
+   réponse serait incomplète.
 3. Si le RC manque, demande-le avant d'aller plus loin : sans lui, on ne
    connaît ni les critères ni les pièces à remettre.
 4. Les anciens formats Word et Excel (`.doc`, `.xls`) sont lus comme les

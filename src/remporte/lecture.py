@@ -10,11 +10,13 @@ from __future__ import annotations
 
 import csv
 import io
+import os
 import re
 import shutil
 import sys
 import warnings
 import zipfile
+import zlib
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from xml.etree import ElementTree
@@ -38,6 +40,11 @@ _ARCHIVES_NON_DECOMPRESSABLES = {".7z", ".rar"}
 _MAX_OCTETS_EXTRAITS = 2 * 1024**3
 _MAX_FICHIERS_EXTRAITS = 20_000
 _MAX_IMBRICATION = 5
+
+# Motifs d'un fichier non extrait, tels quels dans etat.json et les messages.
+MOTIF_CHEMIN_TROP_LONG = "chemin trop long pour le système"
+_MOTIF_FICHIER_ABIME = "fichier endommagé dans l'archive"
+_MOTIF_ARCHIVE_ILLISIBLE = "archive illisible"
 
 # Fichiers que les agents chargent d'eux-mêmes comme consignes quand ils travaillent dans un
 # dossier. Apportés par un DCE, ils sont renommés : leur contenu reste lisible comme pièce.
@@ -78,29 +85,31 @@ def decompresser(source: Path, cible: Path) -> list[Path]:
     fichiers parasites. Les .7z/.rar sont copiés tels
     quels et signalés sur stderr. Rend la liste des fichiers obtenus.
     """
-    fichiers, _ = decompresser_avec_etat(source, cible)
+    fichiers, _, _ = decompresser_avec_etat(source, cible)
     return fichiers
 
 
-def decompresser_avec_etat(source: Path, cible: Path) -> tuple[list[Path], bool]:
-    """Rend les pièces obtenues et indique si l'extraction a abouti."""
+def decompresser_avec_etat(source: Path, cible: Path) -> tuple[list[Path], bool, list[dict]]:
+    """Rend les pièces obtenues, indique si l'extraction a abouti et, dans
+    l'ordre de l'archive, les fichiers non extraits (`nom`, `motif`)."""
     source = Path(source)
     cible = Path(cible)
     if _est_junk(Path(source.name)):
-        return lister_fichiers(cible), True
+        return lister_fichiers(cible), True, []
     budget = _Budget()
     if source.is_dir():
         if cible.exists() and source.samefile(cible):
-            return lister_fichiers(cible), True  # copier sur soi-même : ne rien faire
-        shutil.copytree(source, cible, dirs_exist_ok=True, ignore=_ignorer)
-    elif zipfile.is_zipfile(source):
+            return lister_fichiers(cible), True, []  # copier sur soi-même : ne rien faire
+        non_extraits = _copier_dossier(source, cible, budget)
+    elif source.suffix.lower() == ".zip" or zipfile.is_zipfile(source):
         cible.mkdir(parents=True, exist_ok=True)
-        _extraire_zip(source, cible, budget)
+        non_extraits = _extraire_zip(source, cible, budget)
     else:
         # Fichier isolé (par exemple un .7z) : copié tel quel dans cible.
         cible.mkdir(parents=True, exist_ok=True)
         shutil.copy2(source, cible / source.name)
-    _dezipper_recursif(cible, budget)
+        non_extraits = []
+    non_extraits += _dezipper_recursif(cible, budget)
     _neutraliser_contextes(cible)
     fichiers = lister_fichiers(cible)
     for fichier in fichiers:
@@ -109,7 +118,7 @@ def decompresser_avec_etat(source: Path, cible: Path) -> tuple[list[Path], bool]
                 f"{fichier} : archive {fichier.suffix} copiée telle quelle "
                 "(format non décompressable, utilisez 7-Zip puis relancez init)."
             )
-    return fichiers, budget.complet
+    return fichiers, budget.complet, non_extraits
 
 
 class _Budget:
@@ -187,48 +196,120 @@ def _nom_zip(info: zipfile.ZipInfo) -> str:
         return info.filename
 
 
-def _extraire_zip(chemin_zip: Path, base: Path, budget: _Budget) -> None:
-    """Extrait un .zip membre par membre, en sautant entrées dangereuses."""
-    try:
-        with zipfile.ZipFile(chemin_zip) as zf:
-            base_resolue = base.resolve()
-            for info in zf.infolist():
-                nom = _nom_zip(info)
-                if info.is_dir() or _est_junk(Path(nom)):
-                    continue
-                if _chemin_dangereux(nom):
-                    _avertir(f"entrée d'archive refusée (chemin sortant ou nom invalide) : {nom!r}")
-                    continue
-                if budget.fichiers < 1:
-                    budget.complet = False
-                    _avertir(f"{chemin_zip} : extraction arrêtée, plus de 20 000 fichiers")
-                    return
-                budget.fichiers -= 1
-                destination = base / nom
-                if base_resolue not in destination.resolve().parents:
-                    _avertir(f"entrée d'archive refusée (chemin sortant) : {nom}")
-                    continue
+def _copier_dossier(source: Path, cible: Path, budget: _Budget) -> list[dict]:
+    """Copie un dossier source dans `cible`, fichier par fichier : un fichier
+    que le système refuse est sauté et rendu parmi les non extraits."""
+    non_extraits: list[dict] = []
+    for dossier, sous_dossiers, noms in os.walk(source):
+        ecartes = _ignorer(dossier, sorted(sous_dossiers + noms))
+        sous_dossiers[:] = sorted(d for d in sous_dossiers if d not in ecartes)
+        for nom_fichier in sorted(n for n in noms if n not in ecartes):
+            origine = Path(dossier) / nom_fichier
+            relatif = origine.relative_to(source)
+            destination = cible / relatif
+            try:
                 destination.parent.mkdir(parents=True, exist_ok=True)
-                with zf.open(info) as source, open(destination, "wb") as sortie:
-                    while bloc := source.read(1024 * 1024):
-                        budget.octets -= len(bloc)
-                        if budget.octets < 0:
-                            break
-                        sortie.write(bloc)
-                if budget.octets < 0:
-                    budget.complet = False
-                    destination.unlink(missing_ok=True)
-                    _avertir(f"{chemin_zip} : extraction arrêtée, plus de 2 Go décompressés")
-                    return
+                shutil.copy2(origine, destination)
+            except OSError as erreur:
+                _retirer_partiel(destination)
+                budget.complet = False
+                motif = _motif_non_extrait(erreur)
+                non_extraits.append({"nom": relatif.as_posix(), "motif": motif})
+                _avertir(f"{source} : « {relatif.as_posix()} » non extrait ({motif})")
+    return non_extraits
+
+
+def _motif_non_extrait(erreur: BaseException) -> str:
+    """Motif d'un fichier non extrait, tel quel dans les messages et etat.json."""
+    if not isinstance(erreur, OSError):
+        return _MOTIF_FICHIER_ABIME
+    if diagnostic_chemin_trop_long(erreur):
+        return MOTIF_CHEMIN_TROP_LONG
+    return erreur.strerror or str(erreur)
+
+
+def _retirer_partiel(chemin: Path) -> None:
+    """Retire un fichier à demi écrit ; un nom que le système refuse à l'écriture
+    l'est aussi à la suppression."""
+    try:
+        chemin.unlink(missing_ok=True)
+    except OSError:
+        pass
+
+
+def _extraire_zip(chemin_zip: Path, base: Path, budget: _Budget,
+                  prefixe: str = "") -> list[dict]:
+    """Extrait un .zip membre par membre, en sautant entrées dangereuses.
+
+    Un membre que le système refuse d'écrire ou dont le contenu est abîmé ne
+    condamne que lui : le fichier partiel est retiré, la suite sort, et il est
+    rendu parmi les non extraits, nommé `prefixe` + son nom dans l'archive.
+    `prefixe` est le chemin du zip interne depuis la racine du DCE (vide pour
+    le zip source) ; il nomme aussi une archive illisible, par le nom du
+    fichier source sinon. Rend ces derniers dans l'ordre de l'archive."""
+    try:
+        zf = zipfile.ZipFile(chemin_zip)
     except (zipfile.BadZipFile, OSError) as erreur:
         budget.complet = False
         motif = diagnostic_chemin_trop_long(erreur) or str(erreur)
         _avertir(f"{chemin_zip} : archive non extraite ({motif})")
+        return [{"nom": prefixe[:-1] or chemin_zip.name, "motif": _MOTIF_ARCHIVE_ILLISIBLE}]
+    non_extraits: list[dict] = []
+    with zf:
+        base_resolue = base.resolve()
+        for info in zf.infolist():
+            nom = _nom_zip(info)
+            if info.is_dir() or _est_junk(Path(nom)):
+                continue
+            if _chemin_dangereux(nom):
+                _avertir(f"entrée d'archive refusée (chemin sortant ou nom invalide) : {nom!r}")
+                continue
+            if budget.fichiers < 1:
+                budget.complet = False
+                _avertir(f"{chemin_zip} : extraction arrêtée, plus de 20 000 fichiers")
+                return non_extraits
+            budget.fichiers -= 1
+            destination = base / nom
+            try:
+                if base_resolue not in destination.resolve().parents:
+                    _avertir(f"entrée d'archive refusée (chemin sortant) : {nom}")
+                    continue
+                extrait = _ecrire_membre(zf, info, destination, budget)
+            except (zipfile.BadZipFile, zlib.error, OSError) as erreur:
+                _retirer_partiel(destination)
+                budget.complet = False
+                motif = _motif_non_extrait(erreur)
+                non_extraits.append({"nom": prefixe + nom, "motif": motif})
+                _avertir(f"{chemin_zip} : « {prefixe}{nom} » non extrait ({motif})")
+                continue
+            if not extrait:
+                _retirer_partiel(destination)
+                budget.complet = False
+                _avertir(f"{chemin_zip} : extraction arrêtée, plus de 2 Go décompressés")
+                return non_extraits
+    return non_extraits
 
 
-def _dezipper_recursif(base: Path, budget: _Budget) -> None:
+def _ecrire_membre(zf: zipfile.ZipFile, info: zipfile.ZipInfo, destination: Path,
+                   budget: _Budget) -> bool:
+    """Écrit un membre de l'archive dans `destination`. Faux quand le bloc qui
+    dépasse le budget de 2 Go arrive : il n'est pas écrit, le fichier partiel
+    reste à retirer et l'extraction s'arrête là."""
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    with zf.open(info) as source, open(destination, "wb") as sortie:
+        while bloc := source.read(1024 * 1024):
+            budget.octets -= len(bloc)
+            if budget.octets < 0:
+                return False
+            sortie.write(bloc)
+    return True
+
+
+def _dezipper_recursif(base: Path, budget: _Budget) -> list[dict]:
     """Décompresse les .zip trouvés sous `base`, y compris zip dans zip, sur
-    `_MAX_IMBRICATION` niveaux au plus."""
+    `_MAX_IMBRICATION` niveaux au plus. Rend les fichiers non extraits, nommés
+    par rapport à la racine du DCE (`DCE/annexes.zip/Annexe 3.pdf`)."""
+    non_extraits: list[dict] = []
     traites: set[Path] = set()
     for _ in range(_MAX_IMBRICATION):
         zips = [
@@ -236,12 +317,13 @@ def _dezipper_recursif(base: Path, budget: _Budget) -> None:
             if p.suffix.lower() == ".zip" and p.resolve() not in traites
         ]
         if not zips:
-            return
+            return non_extraits
         for zip_interne in zips:
             traites.add(zip_interne.resolve())
             destination = zip_interne.parent / (zip_interne.stem + "-dezippe")
             destination.mkdir(parents=True, exist_ok=True)
-            _extraire_zip(zip_interne, destination, budget)
+            prefixe = zip_interne.relative_to(base).as_posix() + "/"
+            non_extraits += _extraire_zip(zip_interne, destination, budget, prefixe)
             zip_interne.unlink(missing_ok=True)
             if not any(destination.rglob("*")):
                 destination.rmdir()
@@ -249,6 +331,7 @@ def _dezipper_recursif(base: Path, budget: _Budget) -> None:
         budget.complet = False
         _avertir(f"archives imbriquées sur plus de {_MAX_IMBRICATION} niveaux : "
                  "les plus profondes restent compressées")
+    return non_extraits
 
 
 def convertir(piece: Path) -> Conversion:
