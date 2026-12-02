@@ -16,8 +16,13 @@ Vérifie que tu peux lancer des commandes et lire/écrire les fichiers du dossie
 Suis `remporte guide excel` : une copie dans le dossier de remise (un `.doc`
 ou un `.xls` passe d'abord par `remporte convertir`), seules les cases
 prévues pour le candidat sont remplies, le contenu vient du mémoire et de la
-base. Relis le fichier case par case avant de le déclarer prêt. Bordereau de
-prix : skill `remporte:chiffrage`.
+base. Relis le fichier case par case avant de le déclarer prêt.
+Un fichier qui porte des prix (BPU, DPGF, DQE, décomposition de prix, annexe
+financière) n'est pas rempli ici : il suit `remporte guide chiffrage`, pour
+que chaque prix vienne du chiffrage contrôlé et que la copie soit vérifiée par
+`remporte chiffrage verifier`. Un prix isolé dans un questionnaire (taux
+horaire, prix d'une option) se reprend du classeur du lot
+(`chiffrage/lot-<id>/chiffrage.xlsx`), jamais d'une estimation.
 
 Avant la première commande, lance `remporte --version` : il faut Remporte CLI 1.0.3 ou plus récent. S'il manque, propose la mise en route de Remporte et attends la fin de l'installation. S'il est plus ancien, propose `uv tool install --upgrade remporte`, attends l'accord de l'utilisateur, puis reprends.
 

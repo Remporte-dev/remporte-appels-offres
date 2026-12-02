@@ -71,10 +71,12 @@ usted le pide algo. Después vuelve a abrir su agente para que cargue el plugin.
    ```
    Remporte/
      ressources/                sus documentos y la ficha de la empresa
+       prix/                    sus tarifas de proveedores y antiguos presupuestos rellenados
      DCEs/
        2026-05-mairie-voirie/   una carpeta por licitación
          dce/                   los documentos del pliego
          analyse/               un análisis por lote elegido
+         chiffrage/             la valoración de cada lote elegido
          reponse/               los documentos que hay que entregar
    ```
 

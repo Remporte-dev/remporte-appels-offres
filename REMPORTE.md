@@ -19,7 +19,7 @@ un logiciel en ligne, intégré à vos agents IA favoris et à notre plateforme 
 <td width="50%" valign="top">
 <h3>Les données de votre entreprise</h3>
 <ul>
-<li>Vos catalogues de prestations et de prix, enrichis par la base de prix Remporte</li>
+<li>Vos catalogues de prestations et de prix, partagés par toute l'équipe et enrichis par la base de prix Remporte</li>
 <li>Vos références, projets et CV, mobilisés comme preuves</li>
 <li>Vos documents, sortis dans votre charte graphique</li>
 <li>Une base de connaissances partagée et à jour</li>
