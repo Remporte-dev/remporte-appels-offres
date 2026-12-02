@@ -75,6 +75,7 @@ it something. You then reopen your agent so that it loads the plugin.
        2026-05-mairie-voirie/   one folder per tender
          dce/                   the tender documents
          analyse/               one analysis per chosen lot
+         chiffrage/             the pricing of each chosen lot
          reponse/               the documents to submit
    ```
 

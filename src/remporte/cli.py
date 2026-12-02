@@ -15,8 +15,8 @@ from pathlib import Path
 
 from remporte import __version__
 from remporte import (
-    cadre, candidature, charte, conversion, espace, export, formats, inventaire, lecture,
-    livraison, lots, prix, recherche, transcription, travail,
+    cadre, candidature, charte, chiffrage, conversion, espace, export, formats, inventaire,
+    lecture, livraison, lots, prix, recherche, transcription, travail,
 )
 from remporte.chemins import diagnostic_chemin_trop_long
 
@@ -28,12 +28,12 @@ def main(argv: list[str] | None = None) -> int:
         except (AttributeError, OSError, ValueError):
             pass
     arguments = sys.argv[1:] if argv is None else argv
-    commande_prix = arguments[:1] == ["prix"]
-    parser = _construire_parser(_ParseurPrix if commande_prix else _Parseur)
+    commande = arguments[0] if arguments else None
+    parser = _construire_parser(_PARSEURS_SOUS_COMMANDES.get(commande, _Parseur))
     try:
         args = parser.parse_args(arguments)
     except espace.Erreur as erreur:
-        args = argparse.Namespace(commande="prix", json="--json" in arguments)
+        args = argparse.Namespace(commande=commande, json="--json" in arguments)
         return _signaler_erreur(args, str(erreur))
     if getattr(args, "func", None) is None:
         parser.print_help()
@@ -116,9 +116,26 @@ class _Parseur(argparse.ArgumentParser):
 # Construction du parseur
 # ---------------------------------------------------------------------------
 
-class _ParseurPrix(_Parseur):
+class _ParseurSousCommandes(_Parseur):
+    """Groupe de sous-commandes : tout refus d'argparse (option inconnue, action
+    absente) donne un message unique, sans usage ni trace."""
+
+    commande: str
+
     def error(self, message: str) -> None:
-        raise espace.Erreur("Arguments de la commande prix invalides. Consultez `remporte prix --help`.")
+        raise espace.Erreur(f"Arguments de la commande {self.commande} invalides. "
+                            f"Consultez `remporte {self.commande} --help`.")
+
+
+class _ParseurPrix(_ParseurSousCommandes):
+    commande = "prix"
+
+
+class _ParseurChiffrage(_ParseurSousCommandes):
+    commande = "chiffrage"
+
+
+_PARSEURS_SOUS_COMMANDES = {"prix": _ParseurPrix, "chiffrage": _ParseurChiffrage}
 
 
 def _construire_parser(classe=None) -> argparse.ArgumentParser:
@@ -296,6 +313,35 @@ def _construire_parser(classe=None) -> argparse.ArgumentParser:
                     help="nombre de résultats (de 1 à 100, défaut 10)")
     p.set_defaults(func=_cmd_prix)
 
+    p = sous.add_parser("chiffrage", help="chiffrage d'un lot : postes du bordereau, prix, classeur")
+    actions = p.add_subparsers(dest="sous_commande", metavar="action", required=True)
+    pc = actions.add_parser("preparer", parents=[communes, avec_dossier],
+                            help="relever les postes du bordereau de l'acheteur")
+    pc.add_argument("--lot", metavar="ID", help="numéro du lot retenu")
+    pc.add_argument("--bordereau", metavar="FICHIER",
+                    help="bordereau de l'acheteur (.xlsx ou .xlsm) sous dce/ ou reponse/")
+    pc.add_argument("--correspondance", type=Path, metavar="FICHIER",
+                    help="onglet, ligne d'en-tête et colonnes du bordereau (JSON)")
+    pc.set_defaults(func=_cmd_chiffrage_preparer)
+    pc = actions.add_parser("controler", parents=[communes, avec_dossier],
+                            help="contrôler les choix de prix du lot et calculer le total")
+    pc.add_argument("--lot", metavar="ID", help="numéro du lot retenu")
+    pc.set_defaults(func=_cmd_chiffrage_controler)
+    pc = actions.add_parser("classeur", parents=[communes, avec_dossier],
+                            help="produire le classeur de chiffrage et les questions à l'acheteur")
+    pc.add_argument("--lot", metavar="ID", help="numéro du lot retenu")
+    pc.set_defaults(func=_cmd_chiffrage_classeur)
+    pc = actions.add_parser("verifier", parents=[communes, avec_dossier],
+                            help="vérifier la copie remplie de la pièce de l'acheteur "
+                                 "contre le chiffrage")
+    pc.add_argument("--lot", metavar="ID", help="numéro du lot retenu")
+    pc.add_argument("fichier", nargs="?", metavar="FICHIER", type=Path,
+                    help="copie remplie de la pièce de l'acheteur (.xlsx ou .xlsm)")
+    pc.add_argument("--correspondance", type=Path, metavar="FICHIER",
+                    help="onglet, ligne d'en-tête et colonnes de la copie (JSON), si sa "
+                         "mise en page diffère du bordereau relevé")
+    pc.set_defaults(func=_cmd_chiffrage_verifier)
+
     p = sous.add_parser("guide", help="méthode d'une étape (sans argument : liste)")
     p.add_argument("etape", nargs="?", default=None, metavar="ETAPE")
     p.set_defaults(func=_cmd_guide)
@@ -345,7 +391,7 @@ def _sortie_json(objet) -> None:
 
 def _signaler_erreur(args, message: str, code: int = 1) -> int:
     commandes_json = {"init", "etat", "lots", "livraison", "convertir", "candidature",
-                      "exporter", "transcription", "prix"}
+                      "exporter", "transcription", "prix", "chiffrage"}
     if getattr(args, "json", False) and args.commande in commandes_json:
         _sortie_json({"ok": False, "erreur": message})
     else:
@@ -1049,16 +1095,7 @@ def _afficher_prix(action: str, resultat: dict) -> None:
     if action == "apercu":
         libelles = dict(zip(("prix", "designation", "reference", "unite", "fournisseur", "famille", "date"),
                             ("Prix", "Désignation", "Référence", "Unité", "Fournisseur", "Famille", "Date")))
-        for feuille in resultat["feuilles"]:
-            print(f"{feuille['onglet'] or resultat['fichier']} — {feuille['lignes']} lignes, "
-                  f"{feuille['colonnes']} colonnes")
-            print(f"En-tête probable : {feuille['ligne_entete_probable'] or 'aucun'}")
-            candidats = ", ".join(f"{libelles[nom]} {col}"
-                                  for nom, col in feuille["colonnes_candidates"].items() if col)
-            print(f"Colonnes candidates : {candidats or 'aucune'}")
-            for ligne in feuille["apercu"]:
-                cellules = " | ".join(f"{col} : {texte}" for col, texte in ligne["cellules"].items())
-                print(f"Ligne {ligne['ligne']} : {cellules}")
+        _afficher_apercu(resultat["feuilles"], libelles, resultat["fichier"])
     elif action == "importer":
         for fichier in resultat.get("fichiers", [resultat]):
             if not fichier["ok"]:
@@ -1095,6 +1132,185 @@ def _afficher_prix(action: str, resultat: dict) -> None:
             alerte = f" — {trouve['alerte']}" if trouve["alerte"] else ""
             print(f"{trouve['designation']} — {montant} € HT / {trouve['unite']} "
                   f"({trouve['nature']}) — {source['fichier']}, {ligne}{alerte}")
+
+
+def _afficher_apercu(feuilles: list[dict], libelles: dict[str, str], fichier: str) -> None:
+    """Aperçu d'un classeur, onglet par onglet, avec ses colonnes candidates."""
+    for feuille in feuilles:
+        print(f"{feuille['onglet'] or fichier} — {feuille['lignes']} lignes, "
+              f"{feuille['colonnes']} colonnes")
+        print(f"En-tête probable : {feuille['ligne_entete_probable'] or 'aucun'}")
+        candidats = ", ".join(f"{libelles[nom]} {col}"
+                              for nom, col in feuille["colonnes_candidates"].items() if col)
+        print(f"Colonnes candidates : {candidats or 'aucune'}")
+        for ligne in feuille["apercu"]:
+            cellules = " | ".join(f"{col} : {texte}" for col, texte in ligne["cellules"].items())
+            print(f"Ligne {ligne['ligne']} : {cellules}")
+
+
+def _cmd_chiffrage_preparer(args) -> int:
+    dossier, code = _dossier_ou_code(args)
+    if dossier is None:
+        return code
+    resultat = chiffrage.preparer(dossier, args.lot, args.bordereau, args.correspondance)
+    if args.json:
+        _sortie_json(resultat)
+    elif resultat["releve"]:
+        _afficher_releve(resultat)
+    else:
+        libelles = {"prix_unitaire": "Prix unitaire", "montant": "Montant",
+                    "prix_impose": "Prix imposé", "numero": "N°", "designation": "Désignation",
+                    "unite": "Unité", "quantite": "Quantité"}
+        _afficher_apercu(resultat["feuilles"], libelles, resultat["bordereau"])
+        print(resultat["message"])
+    return 0
+
+
+def _afficher_releve(resultat: dict) -> None:
+    postes = resultat["postes"]
+    memoire = f", dont {resultat['pour_memoire']} pour mémoire" if resultat["pour_memoire"] else ""
+    print(f"{postes} {'poste relevé' if postes == 1 else 'postes relevés'} dans "
+          f"{resultat['bordereau']} ({resultat['type']}){memoire}.")
+    if resultat["a_quantifier"]:
+        print("Postes sans quantité : " + ", ".join(resultat["a_quantifier"]))
+    if resultat["unites_inconnues"]:
+        print("Unités non reconnues : " + ", ".join(
+            f"{u['poste']} ({u['unite'] or 'sans unité'})" for u in resultat["unites_inconnues"]))
+    if resultat["prix_imposes"]:
+        print("Prix imposés par l'acheteur : " + ", ".join(resultat["prix_imposes"]))
+    if resultat["alertes"]:
+        print("Alertes : " + " ".join(resultat["alertes"]))
+    print(f"Postes : {resultat['fichier']}")
+
+
+def _cmd_chiffrage_controler(args) -> int:
+    dossier, code = _dossier_ou_code(args)
+    if dossier is None:
+        return code
+    resultat = chiffrage.controler(dossier, args.lot)
+    if args.json:
+        _sortie_json(resultat)
+    else:
+        _afficher_controles(resultat)
+    return 0 if resultat["ok"] else 1
+
+
+def _afficher_controles(resultat: dict) -> None:
+    """Total (incomplet s'il manque un prix), points à lever puis à vérifier,
+    cinq postes les plus lourds, fichier des contrôles."""
+    lignes = resultat["lignes"]
+    sans_prix = sum(1 for ligne in lignes if not ligne["pour_memoire"] and ligne["pu_ht"] is None)
+    if resultat["total_ht"] is None:
+        total = "aucun total (BPU sans quantité)"
+    else:
+        incomplet = ""
+        if sans_prix:
+            pluriel = "s" if sans_prix > 1 else ""
+            incomplet = f" (incomplet : {sans_prix} poste{pluriel} sans prix)"
+        total = f"total {chiffrage.montant_fr(resultat['total_ht'])} € HT{incomplet}"
+    estimations = (f", dont estimations de l'assistant "
+                   f"{chiffrage.montant_fr(resultat['estimations_ht'])} € HT"
+                   if resultat["estimations_ht"] > 0 else "")
+    print(f"Lot {resultat['lot']} : {total}, dont provisions "
+          f"{chiffrage.montant_fr(resultat['provisions_ht'])} € HT{estimations}.")
+    bloquants = [c["message"] for c in resultat["constats"] if c["niveau"] == "bloquant"]
+    alertes = [c["message"] for c in resultat["constats"] if c["niveau"] == "alerte"]
+    if bloquants:
+        print("À lever avant le classeur :")
+        for message in bloquants:
+            print(f"- {message}")
+    else:
+        print("Aucun point bloquant.")
+    if alertes:
+        print("À vérifier :")
+        for message in alertes:
+            print(f"- {message}")
+    lourds = sorted((l for l in lignes if l["montant_ht"] is not None),
+                    key=lambda l: -l["montant_ht"])[:5]
+    if lourds:
+        print("Postes les plus lourds :")
+        for ligne in lourds:
+            print(f"- {ligne['poste']} {ligne['designation']} : "
+                  f"{chiffrage.montant_fr(ligne['montant_ht'])} € HT")
+    print(f"Contrôles : {resultat['fichier']}")
+
+
+def _cmd_chiffrage_classeur(args) -> int:
+    dossier, code = _dossier_ou_code(args)
+    if dossier is None:
+        return code
+    resultat = chiffrage.classeur(dossier, args.lot)
+    if args.json:
+        _sortie_json(resultat)
+    elif not resultat["ok"]:
+        print(f"Erreur : {resultat['erreur']}", file=sys.stderr)
+        for constat in resultat["constats"]:
+            print(f"- {constat['message']}", file=sys.stderr)
+    else:
+        _afficher_classeur(resultat)
+    return 0 if resultat["ok"] else 1
+
+
+def _afficher_classeur(resultat: dict) -> None:
+    """Classeur, questions à l'acheteur, total, puis l'ancien classeur conservé."""
+    print(f"Classeur : {resultat['classeur']}")
+    questions = resultat["questions_acheteur"]
+    print(f"Questions à l'acheteur : {resultat['questions']} "
+          f"({questions} question{'' if questions == 1 else 's'})")
+    if resultat["total_ht"] is None:
+        print("Total : aucun total (BPU sans quantité).")
+    else:
+        print(f"Total : {chiffrage.montant_fr(resultat['total_ht'])} € HT, dont provisions "
+              f"{chiffrage.montant_fr(resultat['provisions_ht'])} € HT.")
+    if resultat["archive"]:
+        print(f"Ancien classeur conservé : {resultat['archive']}")
+
+
+def _cmd_chiffrage_verifier(args) -> int:
+    dossier, code = _dossier_ou_code(args)
+    if dossier is None:
+        return code
+    if args.fichier is None:
+        # Argument obligatoire : son refus vient après le dossier de réponse.
+        return _signaler_erreur(args, "Arguments de la commande chiffrage invalides. "
+                                 "Consultez `remporte chiffrage --help`.")
+    resultat = chiffrage.verifier(dossier, args.lot, str(args.fichier), args.correspondance)
+    if args.json:
+        _sortie_json(resultat)
+    else:
+        _afficher_verification(resultat)
+    return 0 if resultat["ok"] else 1
+
+
+def _afficher_verification(resultat: dict) -> None:
+    """La copie et son nombre de lignes, les deux totaux, puis un tiret par écart
+    bloquant puis par alerte, ou rien."""
+    n = resultat["lignes_verifiees"]
+    par = ("par numéro de poste" if resultat["correspondance_par"] == "numero"
+           else "par ligne")
+    print(f"Copie vérifiée : {resultat['fichier']} ({n} ligne{'' if n == 1 else 's'}, {par}).")
+    if resultat["total_copie_ht"] is None:
+        total = "Aucun total vérifié (BPU)."
+        if resultat["total_chiffrage_ht"] is not None:
+            total += (f" Total du chiffrage : "
+                      f"{chiffrage.montant_fr(resultat['total_chiffrage_ht'])} € HT.")
+    else:
+        total = (f"Total de la copie : {chiffrage.montant_fr(resultat['total_copie_ht'])} € HT ; "
+                f"total du chiffrage : "
+                f"{chiffrage.montant_fr(resultat['total_chiffrage_ht'])} €.")
+    print(total)
+    bloquants = [c["message"] for c in resultat["constats"] if c["niveau"] == "bloquant"]
+    alertes = [c["message"] for c in resultat["constats"] if c["niveau"] == "alerte"]
+    if bloquants:
+        print("Écarts bloquants :")
+        for message in bloquants:
+            print(f"- {message}")
+    if alertes:
+        print("À vérifier :")
+        for message in alertes:
+            print(f"- {message}")
+    if not bloquants and not alertes:
+        print("Aucun écart avec le chiffrage.")
 
 
 GUIDES_ANNEXES = {
