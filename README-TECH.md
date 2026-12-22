@@ -287,6 +287,12 @@ uv run pytest -q
 - installe réellement l'outil, crée et lit un dossier de réponse, puis installe le plugin
   dans Claude Code et dans Codex, sur les trois systèmes.
 
+Une pull request qui ne modifie que la documentation (`README.md`, `README-TECH.md`,
+`TOOLS.md`, `CONTRIBUTING.md`, `AGENTS.md`, `PRIVACY.md`, `REMPORTE.md`, `docs/`) garde ses
+neuf contrôles, mais un seul travaille : la série complète sous Linux avec Python 3.13, qui
+porte les tests de la documentation. Les huit autres répondent sans rien lancer. Dès qu'un
+autre fichier est touché, `plugin/` et `src/` compris, tout se lance.
+
 Les tests couvrent aussi le format des compétences pour chaque plateforme, les références
 après copie isolée, les conflits d'installation, la cohérence entre le CLI et les
 compétences, et l'absence de tout nom de client dans le dépôt.
