@@ -207,7 +207,7 @@ empresa si se la proporciona.
 ## ¿Una pregunta, un bloqueo?
 
 - **El tutorial del CLI**, paso a paso (en francés): [remporte.fr/outils/agent-ia/tutoriel](https://remporte.fr/outils/agent-ia/tutoriel/?utm_source=github&utm_medium=readme&utm_content=aide-es).
-  Está en construcción: los capítulos se publican uno a uno.
+  Está en construcción: se están preparando tutoriales en vídeo.
 - **Por correo**: contributeurs@remporte.fr. Indique su agente, su sistema (Windows, macOS o
   Linux) y el mensaje mostrado.
 - **En GitHub**: abra una [issue](https://github.com/Remporte-dev/remporte-appels-offres/issues), sin *DCE* real ni documento de empresa.

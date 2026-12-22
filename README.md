@@ -206,7 +206,7 @@ votre entreprise si vous lui en donnez un.
 ## Une question, un blocage ?
 
 - **Le tutoriel du CLI**, pas à pas : [remporte.fr/outils/agent-ia/tutoriel](https://remporte.fr/outils/agent-ia/tutoriel/?utm_source=github&utm_medium=readme&utm_content=aide). Il
-  est en construction : les chapitres arrivent un par un.
+  est en construction : des tutoriels vidéo sont en préparation.
 - **Par mail** : contributeurs@remporte.fr. Indiquez votre agent, votre système (Windows,
   macOS ou Linux) et le message affiché.
 - **Sur GitHub** : ouvrez une [issue](https://github.com/Remporte-dev/remporte-appels-offres/issues), sans DCE réel ni document d'entreprise.
