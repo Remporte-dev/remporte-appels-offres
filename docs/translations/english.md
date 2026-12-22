@@ -204,7 +204,7 @@ give it one.
 
 - **The CLI tutorial**, step by step (in French): [remporte.fr/outils/agent-ia/tutoriel](https://remporte.fr/outils/agent-ia/tutoriel/?utm_source=github&utm_medium=readme&utm_content=aide-en).
   It is under construction: video tutorials are being prepared.
-- **By email**: contributeurs@remporte.fr. Tell us your agent, your system (Windows, macOS or
+- **By email**: contributeurs@open.remporte.fr. Tell us your agent, your system (Windows, macOS or
   Linux) and the message displayed.
 - **On GitHub**: open an [issue](https://github.com/Remporte-dev/remporte-appels-offres/issues), with no real *DCE* and no company document.
 
