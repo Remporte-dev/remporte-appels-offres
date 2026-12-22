@@ -8,20 +8,60 @@ on:
   pull_request:
 
 jobs:
+  # Une pull request qui ne touche que la documentation garde ses neuf contrôles, mais un seul
+  # travaille : la série complète sous Linux avec Python 3.13, qui porte les tests de la doc
+  # (noms de clients, liens, README du plugin). Les huit autres répondent sans rien lancer,
+  # sur une machine Linux. Si ce job échoue, tout se lance comme pour du code.
+  perimetre:
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: read
+    outputs:
+      doc_seule: ${{ steps.fichiers.outputs.doc_seule }}
+    steps:
+      - id: fichiers
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEPOT: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          EVENEMENT: ${{ github.event_name }}
+        run: |
+          doc_seule=false
+          if [ "$EVENEMENT" = "pull_request" ]; then
+            fichiers="$(gh api "repos/$DEPOT/pulls/$PR/files" --paginate --jq '.[] | .filename, (.previous_filename // empty)')"
+            printf '%s\n' "$fichiers"
+            hors_doc="$(printf '%s\n' "$fichiers" | grep -vE '^(README\.md|README-TECH\.md|TOOLS\.md|CONTRIBUTING\.md|AGENTS\.md|PRIVACY\.md|REMPORTE\.md|docs/.+)$' || true)"
+            if [ -n "$fichiers" ] && [ -z "$hors_doc" ]; then
+              doc_seule=true
+            fi
+          fi
+          echo "doc_seule=$doc_seule" | tee -a "$GITHUB_OUTPUT"
+
   tests:
-    runs-on: ${{ matrix.os }}
+    needs: perimetre
+    if: ${{ !cancelled() }}
+    runs-on: ${{ needs.perimetre.outputs.doc_seule == 'true' && 'ubuntu-latest' || matrix.os }}
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-15, windows-latest]
         python: ["3.10", "3.13"]
+    env:
+      LANCER: ${{ needs.perimetre.outputs.doc_seule != 'true' || (matrix.os == 'ubuntu-latest' && matrix.python == '3.13') }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
-      - run: uv run --python ${{ matrix.python }} pytest -q
+      - if: env.LANCER != 'true'
+        run: echo "Documentation seule, la série complète tourne sous Linux avec Python 3.13."
+      - if: env.LANCER == 'true'
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - if: env.LANCER == 'true'
+        uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
+      - if: env.LANCER == 'true'
+        run: uv run --python ${{ matrix.python }} pytest -q
 
   installation:
-    runs-on: ${{ matrix.os }}
+    needs: perimetre
+    if: ${{ !cancelled() }}
+    runs-on: ${{ needs.perimetre.outputs.doc_seule == 'true' && 'ubuntu-latest' || matrix.os }}
     strategy:
       fail-fast: false
       matrix:
@@ -29,17 +69,26 @@ jobs:
     defaults:
       run:
         shell: pwsh
+    env:
+      LANCER: ${{ needs.perimetre.outputs.doc_seule != 'true' }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
+      - if: env.LANCER != 'true'
+        shell: bash
+        run: echo "Documentation seule, l'installation n'est pas rejouée."
+      - if: env.LANCER == 'true'
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - if: env.LANCER == 'true'
+        uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
 
-      - name: Installation de l'outil Remporte
+      - if: env.LANCER == 'true'
+        name: Installation de l'outil Remporte
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
           uv tool install .
           uv tool dir --bin | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
 
-      - name: Vérification de l'outil et lecture d'un dossier de réponse
+      - if: env.LANCER == 'true'
+        name: Vérification de l'outil et lecture d'un dossier de réponse
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
           remporte --version
@@ -52,7 +101,8 @@ jobs:
           remporte etat --dossier $reponse
           remporte lire RC.txt --dossier $reponse
 
-      - name: DCE piégé (nom trop long, chemin profond) et pièce désignée par dce/
+      - if: env.LANCER == 'true'
+        name: DCE piégé (nom trop long, chemin profond) et pièce désignée par dce/
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
           $zip = Join-Path $env:RUNNER_TEMP 'dce-piege.zip'
@@ -86,7 +136,8 @@ jobs:
           remporte lire 'dce/DCE/Z dernier.txt' --dossier $reponse
           remporte lire 'dce\DCE\A premier.txt' --dossier $reponse
 
-      - name: Installation du plugin dans Claude Code
+      - if: env.LANCER == 'true'
+        name: Installation du plugin dans Claude Code
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
           npm install -g @anthropic-ai/claude-code
@@ -94,7 +145,8 @@ jobs:
           claude plugin install remporte@remporte
           claude plugin list
 
-      - name: Installation du plugin dans Codex
+      - if: env.LANCER == 'true'
+        name: Installation du plugin dans Codex
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
           npm install -g @openai/codex
