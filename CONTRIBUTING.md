@@ -23,6 +23,11 @@ document dit qui a contribué et comment proposer une modification.
   [issue](https://github.com/Remporte-dev/remporte-appels-offres/issues). Indiquez la
   version (`remporte --version`), votre système, votre agent et la commande ou la demande
   qui a posé problème.
+- **Par mail** : contributeurs@remporte.fr, pour une question d'installation ou d'usage, ou
+  avant de vous lancer dans une contribution. Les mêmes informations nous aident à répondre.
+
+Le [tutoriel du CLI](https://remporte.fr/outils/agent-ia/tutoriel/?utm_source=github&utm_medium=contributing&utm_content=signaler),
+en construction, reprend l'installation et le parcours pas à pas.
 
 ## Proposer une modification
 
@@ -36,8 +41,24 @@ document dit qui a contribué et comment proposer une modification.
    uv run pytest -q
    ```
 
-4. Ouvrez une pull request vers `main`. L'intégration continue doit être verte sur macOS,
-   Linux et Windows avant toute fusion.
+4. Poussez la branche sur votre fork et ouvrez une pull request vers `main`. Dans sa
+   description, dites quel comportement change et citez l'issue.
+5. Un mainteneur approuve le lancement des tests : ceux d'une pull request venue d'un fork
+   ne démarrent pas seuls. L'intégration continue doit être verte sur macOS, Linux et
+   Windows avant toute fusion.
+6. Un mainteneur relit tout le diff, vous répond dans la pull request, puis fusionne.
+
+### Ce que contient une pull request
+
+- Le code et le test qui prouve le changement.
+- `TOOLS.md` si une commande ou une option change, `README-TECH.md` si le fonctionnement
+  interne change.
+- Votre ligne dans le tableau des contributeurs, plus bas.
+
+Si vous contribuez de l'extérieur, une exception aux règles d'[AGENTS.md](AGENTS.md) : les
+consignes lues par l'agent (`plugin/`, `src/remporte/guides/`), `README.md` et ses
+traductions sont écrits par l'équipe Remporte après la fusion. Laissez-les tels quels et
+signalez dans la pull request ce qu'il faudra y reporter.
 
 Le fonctionnement interne est décrit dans [README-TECH.md](README-TECH.md). Les règles de
 documentation (où écrire quoi, quoi mettre à jour dans la même pull request, traductions,
