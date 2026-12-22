@@ -23,7 +23,7 @@ document dit qui a contribué et comment proposer une modification.
   [issue](https://github.com/Remporte-dev/remporte-appels-offres/issues). Indiquez la
   version (`remporte --version`), votre système, votre agent et la commande ou la demande
   qui a posé problème.
-- **Par mail** : contributeurs@remporte.fr, pour une question d'installation ou d'usage, ou
+- **Par mail** : contributeurs@open.remporte.fr, pour une question d'installation ou d'usage, ou
   avant de vous lancer dans une contribution. Les mêmes informations nous aident à répondre.
 
 Le [tutoriel du CLI](https://remporte.fr/outils/agent-ia/tutoriel/?utm_source=github&utm_medium=contributing&utm_content=signaler),
