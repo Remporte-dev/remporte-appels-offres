@@ -327,6 +327,9 @@ def _construire_parser(classe=None) -> argparse.ArgumentParser:
     pc = actions.add_parser("controler", parents=[communes, avec_dossier],
                             help="contrôler les choix de prix du lot et calculer le total")
     pc.add_argument("--lot", metavar="ID", help="numéro du lot retenu")
+    pc.add_argument("--tva", metavar="TAUX",
+                    help="taux de TVA en pourcentage, un seul pour le lot (par exemple 20 ou "
+                         "5,5) : ajoute le total TTC et son écriture en lettres ; jamais déduit")
     pc.set_defaults(func=_cmd_chiffrage_controler)
     pc = actions.add_parser("classeur", parents=[communes, avec_dossier],
                             help="produire le classeur de chiffrage et les questions à l'acheteur")
@@ -1222,7 +1225,7 @@ def _cmd_chiffrage_controler(args) -> int:
     dossier, code = _dossier_ou_code(args)
     if dossier is None:
         return code
-    resultat = chiffrage.controler(dossier, args.lot)
+    resultat = chiffrage.controler(dossier, args.lot, args.tva)
     if args.json:
         _sortie_json(resultat)
     else:
@@ -1260,6 +1263,14 @@ def _afficher_controles(resultat: dict) -> None:
         print("À vérifier :")
         for message in alertes:
             print(f"- {message}")
+    if resultat["total_ht_en_lettres"]:
+        print(f"Total HT en lettres : {resultat['total_ht_en_lettres']}.")
+    if resultat.get("total_ttc") is not None:
+        taux = chiffrage.montant_fr(resultat["taux_tva_pct"]).rstrip("0").rstrip(",")
+        en_lettres = (f", en lettres : {resultat['total_ttc_en_lettres']}"
+                      if resultat["total_ttc_en_lettres"] else "")
+        print(f"Total TTC à {taux} % : {chiffrage.montant_fr(resultat['total_ttc'])} €"
+              f"{en_lettres}.")
     lourds = sorted((l for l in lignes if l["montant_ht"] is not None),
                     key=lambda l: -l["montant_ht"])[:5]
     if lourds:

@@ -28,7 +28,9 @@ from io import BytesIO
 from itertools import count
 from pathlib import Path
 
-from remporte import conversion, ecritures, espace, livraison, lots, prix, recherche, travail
+from remporte import (
+    conversion, ecritures, espace, lettres, livraison, lots, prix, recherche, travail,
+)
 from remporte.chemins import diagnostic_chemin_trop_long
 
 TYPES = ("DPGF", "DQE", "BPU")
@@ -1196,11 +1198,41 @@ def _controle(dossier: Path, lot: str, cible: Path) -> dict:
     return controles
 
 
-def controler(dossier: Path, lot: str | None) -> dict:
+_TAUX_TVA = re.compile(r"\s*(\d{1,2}(?:[.,]\d{1,2})?)\s*%?\s*")
+
+
+def _taux_tva(texte: str) -> Decimal:
+    """Le taux de TVA donné par l'utilisateur, en pourcentage (`20`, `5,5`, `10 %`)."""
+    reconnu = _TAUX_TVA.fullmatch(texte)
+    if reconnu is None:
+        raise espace.Erreur(f"Taux de TVA invalide : {texte} (attendu : un pourcentage de "
+                            "0 à 99,99, par exemple 20 ou 5,5).")
+    return Decimal(reconnu[1].replace(",", "."))
+
+
+def montants_en_lettres(controles: dict, tva: Decimal | None = None) -> dict:
+    """Champs ajoutés à la sortie de `controler` : le total hors taxes en lettres et,
+    avec un taux de TVA donné, le total TTC, son taux et son écriture en lettres.
+    Le montant en lettres n'est rendu que si le total est complet et sans contrôle
+    bloquant : un total partiel écrit en lettres finirait dans un acte d'engagement."""
+    total = controles["total_ht"]
+    rendu = total is not None and controles["total_complet"] and not controles["bloquant"]
+    champs = {"total_ht_en_lettres": lettres.montant_en_lettres(total) if rendu else None}
+    if tva is not None:
+        ttc = None if total is None else _arrondi(_decimal(total) * (1 + tva / 100))
+        champs.update(taux_tva_pct=float(tva), total_ttc=None if ttc is None else float(ttc),
+                      total_ttc_en_lettres=lettres.montant_en_lettres(ttc) if rendu else None)
+    return champs
+
+
+def controler(dossier: Path, lot: str | None, tva: str | None = None) -> dict:
     """Contrôle les choix de prix du lot, calcule chaque ligne et le total, écrit
     `chiffrage/lot-<ID>/controles.json` (même quand un contrôle bloque). Rend le
     contenu de ce fichier, précédé de `ok`, `fichier` et, sur un blocage, du
-    message `erreur` ; code 1 alors."""
+    message `erreur` ; code 1 alors. S'y ajoutent `total_ht_en_lettres` et, avec
+    `tva` (un seul taux, donné par l'utilisateur), `taux_tva_pct`, `total_ttc` et
+    `total_ttc_en_lettres` : ces champs ne sont pas écrits dans `controles.json`."""
+    taux = None if tva is None else _taux_tva(tva)
     _controler_lot(dossier, lot)
     cible = dossier_lot(dossier, lot)
     _exiger_fichiers_du_lot(cible, lot)
@@ -1213,6 +1245,7 @@ def controler(dossier: Path, lot: str | None) -> dict:
         resultat["erreur"] = (f"Le chiffrage du lot {lot} a {bloquants} contrôle"
                               + ("s bloquants." if bloquants > 1 else " bloquant."))
     resultat.update(controles)
+    resultat.update(montants_en_lettres(controles, taux))
     return resultat
 
 

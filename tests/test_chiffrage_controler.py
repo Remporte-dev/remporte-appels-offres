@@ -676,7 +676,10 @@ def test_cas_nominal_sans_constat_code_zero_et_controles_json_conforme(lot: Path
     code, donnees = controle(capsys, lot)
     assert code == 0, donnees
     fichier = lire_controles(lot)
-    assert donnees == {"ok": True, "fichier": CHEMIN_CONTROLES, **fichier}
+    # La sortie ajoute le total en lettres ; controles.json ne le porte pas.
+    assert donnees == {"ok": True, "fichier": CHEMIN_CONTROLES, **fichier,
+                       "total_ht_en_lettres": "quatre mille cinq cent quatre-vingts euros et "
+                                              "quarante-quatre centimes"}
     assert set(fichier) == CLES_CONTROLES
     assert fichier["version"] == 1 and fichier["lot"] == "02"
     assert fichier["bloquant"] is False
