@@ -56,6 +56,23 @@ def _validate(output: Path) -> Path:
     return target
 
 
+# Nombre d'applications de chaque substitution, par nom, depuis le dernier remplissage à
+# vide : `tests/test_substitutions_package_skills.py` s'en sert pour refuser une
+# substitution qui ne s'applique plus à aucune compétence.
+APPLICATIONS: dict[str, int] = {}
+
+
+def _re(nom: str, motif: str, remplacement, texte: str, drapeaux: int = 0) -> str:
+    texte, nombre = re.subn(motif, remplacement, texte, flags=drapeaux)
+    APPLICATIONS[nom] = APPLICATIONS.get(nom, 0) + nombre
+    return texte
+
+
+def _texte(nom: str, ancien: str, nouveau: str, texte: str) -> str:
+    APPLICATIONS[nom] = APPLICATIONS.get(nom, 0) + texte.count(ancien)
+    return texte.replace(ancien, nouveau)
+
+
 def _portable_skill(name: str, source: Path) -> tuple[str, set[str]]:
     text = source.read_text(encoding="utf-8")
     match = re.match(r"\A---\s*\n(.*?)\n---\s*(?:\n|\Z)", text, re.S)
@@ -63,11 +80,12 @@ def _portable_skill(name: str, source: Path) -> tuple[str, set[str]]:
         raise ValueError(f"missing YAML frontmatter: {source}")
     header = match.group(1)
     body = text[match.end():]
-    header = re.sub(r"(?m)^name:\s*.*$", f"name: remporte-{name}", header)
-    header = re.sub(r"(?m)^argument-hint:\s*.*\n?", "", header)
-    header = re.sub(r"(?m)^disable-model-invocation:\s*.*\n?", "", header)
-    header = re.sub(r"\$remporte:([a-z0-9-]+)|/remporte:([a-z0-9-]+)",
-                    lambda m: "remporte-" + (m.group(1) or m.group(2)), header)
+    header = _re("entete-nom", r"(?m)^name:\s*.*$", f"name: remporte-{name}", header)
+    header = _re("entete-argument-hint", r"(?m)^argument-hint:\s*.*\n?", "", header)
+    header = _re("entete-disable-model-invocation",
+                 r"(?m)^disable-model-invocation:\s*.*\n?", "", header)
+    header = _re("entete-appel-qualifie", r"\$remporte:([a-z0-9-]+)|/remporte:([a-z0-9-]+)",
+                 lambda m: "remporte-" + (m.group(1) or m.group(2)), header)
     if not re.search(r"(?m)^name:\s*remporte-" + re.escape(name) + r"\s*$", header):
         raise ValueError(f"missing frontmatter name in {source}")
 
@@ -76,31 +94,21 @@ def _portable_skill(name: str, source: Path) -> tuple[str, set[str]]:
         filename = match.group(1)
         references.add(filename)
         return f"references/{filename}"
-    body = re.sub(r"\.\./\.\./references/([A-Za-z0-9_.-]+\.md)", rewrite_reference, body)
-    # Platform-specific invocation syntax becomes a neutral skill name.
-    body = re.sub(r"\$remporte:([a-z0-9-]+)|/remporte:([a-z0-9-]+)",
-                  lambda m: "remporte-" + (m.group(1) or m.group(2)), body)
-    body = re.sub(r"remporte:(lecteur-dce|redacteur-section|relecteur)", r"remporte-\1", body)
+    body = _re("corps-references", r"\.\./\.\./references/([A-Za-z0-9_.-]+\.md)",
+               rewrite_reference, body)
+    body = _re("corps-agents-qualifies", r"remporte:(lecteur-dce|redacteur-section|relecteur)",
+               r"remporte-\1", body)
     # Nom qualifié d'une compétence du plugin (`remporte:chiffrage`) : nom portable.
-    body = re.sub(r"`remporte:([a-z0-9-]+)`", r"`remporte-\1`", body)
+    body = _re("corps-competence-qualifiee", r"`remporte:([a-z0-9-]+)`", r"`remporte-\1`", body)
     # Replace specialized-agent routing with skills first, generic sub-agent fallback,
     # and disclosed self-execution when delegation is unavailable.
-    body = re.sub(r"Si l'agent spécialisé `[^`]+` est indisponible,\s*transmets cette procédure(?:(?:,| et) le dossier)?(?: et la section)? à un sous-agent générique si l'environnement en propose un\. Sinon,\s*(?:exécute la procédure toi-même|rédige la section toi-même|relis le mémoire toi-même)\.",
-                  "Utilise d'abord la compétence Remporte correspondante si elle est disponible. Sinon, transmets la procédure, le dossier et la tâche à un sous-agent générique si l'environnement en propose un. Si tu l'exécutes toi-même faute de sous-agent, indique clairement à l'utilisateur que tu as travaillé sans relecture ou délégation indépendante.", body)
-    body = re.sub(r"(?m)^\| Index et analyse \|.*$", "| Index et analyse | compétence `remporte-lecture-dce`, procédure `references/lecture-dce.md` |", body)
-    body = re.sub(r"(?m)^\| Rédaction \|.*$", "| Rédaction | compétence `remporte-redaction-section`, procédure `references/redaction-section.md` |", body)
-    body = re.sub(r"(?m)^\| Relecture \|.*$", "| Relecture | compétence `remporte-relecture-ao`, procédure `references/relecture-ao.md` |", body)
-    body = body.replace("## 4. Le parcours, avec des sous-agents", "## 4. Le parcours avec les compétences Remporte")
-    body = body.replace("Tu orchestres ; les lectures et rédactions lourdes partent à des sous-agents,\nqui ménagent l'abonnement et ton propre contexte :",
-                        "Utilise d'abord les compétences Remporte indiquées dans le tableau. Si une compétence manque, transmets la procédure à un sous-agent générique si l'environnement en propose un. Si tu exécutes toi-même une étape faute de sous-agent, indique clairement cette limite à l'utilisateur : cette étape ne bénéficie alors pas d'une contribution indépendante.")
-    body = body.replace("Si un agent spécialisé est indisponible, transmets la procédure correspondante et le chemin du dossier à un sous-agent générique si l’environnement en propose un. Sinon, exécute toi-même cette étape avec `remporte guide <étape>`, dans le même ordre. Pour la rédaction et la relecture, applique le même recours.",
-                        "Pour chaque étape, utilise la compétence Remporte correspondante. Si elle n'est pas disponible, transmets la procédure et le dossier à un sous-agent générique si l'environnement en propose un. Sinon, réalise toi-même l'étape avec `remporte guide <étape>` et signale que tu n'as pas eu de contribution indépendante.")
-    # Les points d'entrée distribués ne conservent pas les instructions d'un autre harnais.
-    body = re.sub(r"Pour Codex,.*?propre à Claude Code\.\n", "Demande la compétence Remporte par son nom ou décris la tâche.\n", body)
-    body = re.sub(r"Dans Codex,.*?propre à Claude Code\. ", "", body)
-    body = re.sub(r"`(remporte-[a-z-]+)` dans Codex ou `\1` dans Claude Code", r"la compétence `\1`", body)
-    body = re.sub(r"`(remporte-[a-z-]+)` dans Codex, `/??\1` dans Claude Code", r"la compétence `\1`", body)
-    body = body.replace("(`remporte-init` dans Codex, `remporte-init` dans Claude Code)", "(compétence `remporte-init`)")
+    body = _re("corps-agent-indisponible", r"Si l'agent spécialisé `[^`]+` est indisponible,\s*transmets cette procédure(?:(?:,| et) le dossier)?(?: et la section)? à un sous-agent générique si l'environnement en propose un\. Sinon,\s*(?:exécute la procédure toi-même|rédige la section toi-même|relis le mémoire toi-même)\.",
+               "Utilise d'abord la compétence Remporte correspondante si elle est disponible. Sinon, transmets la procédure, le dossier et la tâche à un sous-agent générique si l'environnement en propose un. Si tu l'exécutes toi-même faute de sous-agent, indique clairement à l'utilisateur que tu as travaillé sans relecture ou délégation indépendante.", body)
+    body = _re("corps-ligne-index", r"(?m)^\| Index et analyse \|.*$", "| Index et analyse | compétence `remporte-lecture-dce`, procédure `references/lecture-dce.md` |", body)
+    body = _re("corps-ligne-redaction", r"(?m)^\| Rédaction \|.*$", "| Rédaction | compétence `remporte-redaction-section`, procédure `references/redaction-section.md` |", body)
+    body = _re("corps-ligne-relecture", r"(?m)^\| Relecture \|.*$", "| Relecture | compétence `remporte-relecture-ao`, procédure `references/relecture-ao.md` |", body)
+    body = _texte("corps-agent-specialise-indisponible", "Si un agent spécialisé est indisponible, transmets la procédure correspondante et le chemin du dossier à un sous-agent générique si l’environnement en propose un. Sinon, exécute toi-même cette étape avec `remporte guide <étape>`, dans le même ordre. Pour la rédaction et la relecture, applique le même recours.",
+                  "Pour chaque étape, utilise la compétence Remporte correspondante. Si elle n'est pas disponible, transmets la procédure et le dossier à un sous-agent générique si l'environnement en propose un. Sinon, réalise toi-même l'étape avec `remporte guide <étape>` et signale que tu n'as pas eu de contribution indépendante.", body)
     return f"---\n{header.strip()}\n---\n{body}", references
 
 
