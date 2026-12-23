@@ -62,7 +62,7 @@ _CHOISIR_LOTS = ("Choisissez d'abord les lots auxquels vous souhaitez répondre 
 _SANS_POSTE = ("Aucun poste relevé : vérifiez la ligne d'en-tête et les colonnes "
                "de la correspondance.")
 _CHAMPS_POSTE = ("numero", "onglet", "ligne", "chapitre", "designation", "unite",
-                 "unite_normalisee", "quantite", "pour_memoire", "prix_impose")
+                 "unite_normalisee", "quantite", "pour_memoire", "prix_impose", "forfaitaire")
 
 
 @dataclass
@@ -72,6 +72,7 @@ class _Feuillet:
     ligne_entete: int
     derniere_ligne: int
     colonnes: dict[str, int]
+    forfaitaire: bool = False
 
 
 def _json(donnees) -> bytes:
@@ -185,9 +186,10 @@ def _correspondance_enregistree(cible: Path, bordereau: str) -> dict | None:
     return correspondance
 
 
-def _colonnes(valeurs, onglet: str, largeur: int, type_: str) -> dict[str, int]:
+def _colonnes(valeurs, onglet: str, largeur: int, type_: str,
+              forfaitaire: bool = False) -> dict[str, int]:
     """Rang (base 0) de chaque colonne désignée, après les refus d'absence et de
-    colonne obligatoire."""
+    colonne obligatoire. Une feuille forfaitaire n'a pas de colonne des quantités."""
     from openpyxl.utils import column_index_from_string
 
     if not isinstance(valeurs, dict):
@@ -203,8 +205,11 @@ def _colonnes(valeurs, onglet: str, largeur: int, type_: str) -> dict[str, int]:
         if not 1 <= indice <= min(largeur, 16384):
             raise espace.Erreur(f"Colonne {lettre} absente de l'onglet {onglet}.")
         colonnes[nom] = indice - 1
+    if forfaitaire and "quantite" in colonnes:
+        raise espace.Erreur(f"Feuille forfaitaire : ne désignez pas de colonne des quantités "
+                            f"(onglet {onglet}).")
     for nom in _OBLIGATOIRES[type_]:
-        if nom not in colonnes:
+        if nom not in colonnes and not (forfaitaire and nom == "quantite"):
             raise espace.Erreur(f"Colonne obligatoire manquante : {nom}.")
     return colonnes
 
@@ -235,8 +240,18 @@ def _valider(donnees, feuilles: dict) -> tuple[str, list[_Feuillet]]:
                 type(derniere) is not int or derniere <= f["ligne_entete"]):
             raise espace.Erreur(f"Dernière ligne {derniere} invalide dans l'onglet {onglet} "
                                 "(attendu : une ligne après l'en-tête, ou null).")
-    colonnes = [_colonnes(f.get("colonnes"), onglet, feuilles[onglet].colonnes, type_)
-                for f, onglet in zip(declarees, onglets)]
+    forfaitaires = []
+    for f, onglet in zip(declarees, onglets):
+        forfaitaire = f.get("forfaitaire", False)
+        if type(forfaitaire) is not bool:
+            raise espace.Erreur(f"Feuille forfaitaire invalide dans l'onglet {onglet} "
+                                "(attendu : true ou false).")
+        if forfaitaire and type_ == "BPU":
+            raise espace.Erreur(f"Un BPU n'a pas de quantités : l'onglet {onglet} ne peut pas "
+                                "être forfaitaire.")
+        forfaitaires.append(forfaitaire)
+    colonnes = [_colonnes(f.get("colonnes"), onglet, feuilles[onglet].colonnes, type_, forfaitaire)
+                for f, onglet, forfaitaire in zip(declarees, onglets, forfaitaires)]
     for f, cols in zip(declarees, colonnes):
         vues = set()
         for nom in _COLONNES:
@@ -245,12 +260,12 @@ def _valider(donnees, feuilles: dict) -> tuple[str, list[_Feuillet]]:
                                     "est désignée deux fois.")
             vues.add(cols.get(nom))
     feuillets = []
-    for f, onglet, cols in zip(declarees, onglets, colonnes):
+    for f, onglet, cols, forfaitaire in zip(declarees, onglets, colonnes, forfaitaires):
         lignes = feuilles[onglet].lignes
         derniere = f.get("derniere_ligne")
         feuillets.append(_Feuillet(
             onglet, lignes, f["ligne_entete"],
-            len(lignes) if derniere is None else min(derniere, len(lignes)), cols))
+            len(lignes) if derniere is None else min(derniere, len(lignes)), cols, forfaitaire))
     return type_, feuillets
 
 
@@ -324,12 +339,21 @@ def _classer(feuillets: list[_Feuillet], type_: str) -> dict:
                                f"dans la pièce de l'acheteur (« {textes['prix_unitaire']} »).")
             unite = textes.get("unite") or None
             normalisee = prix.normaliser_unite(unite) if unite else None
+            # Un poste forfaitaire compte une fois. Il l'est parce que la feuille le déclare, ou
+            # parce que sa quantité est vide et son unité est un forfait : jamais d'après un mot
+            # de sa désignation.
+            forfaitaire = not memoire and (f.forfaitaire or (
+                quantite is None and not textes.get("quantite")
+                and normalisee is not None and normalisee == ("forfait", 1.0)))
+            if forfaitaire:
+                quantite = 1
             postes.append({
                 "numero": textes.get("numero") or None, "onglet": f.onglet, "ligne": numero,
                 "chapitre": chapitre, "designation": designation, "unite": unite,
                 "unite_normalisee": normalisee[0] if normalisee else None,
                 "quantite": quantite, "pour_memoire": memoire,
                 "prix_impose": impose if impose is not None and impose > 0 else None,
+                "forfaitaire": forfaitaire,
             })
     _identifier(postes, alertes, len(feuillets) > 1)
     a_quantifier = [p["id"] for p in postes if p["quantite"] is None and not p["pour_memoire"]]
@@ -729,7 +753,7 @@ _ORDRE_CONSTATS = (
     "source_changee", "prix_different_source", "correction_inconnue", "source_modifiee",
     "tarif_ancien", "prix_impose_sans_accord", "accord_invalide", "prix_impose_accepte",
     "estimations_sans_accord", "accord_estimations_invalide", "estimations_acceptees",
-    "question_sans_hypothese", "coefficient_bas", "pour_memoire_chiffre",
+    "question_sans_hypothese", "coefficient_bas", "lot_sans_quantites", "pour_memoire_chiffre",
 )
 _ACCORD = re.compile(r"accepter le pu imposé de (?P<montant>.+?) €(?: ht)? pour ce lot")
 _ACCORD_ESTIMATIONS = re.compile(
@@ -1150,6 +1174,14 @@ def _controle(dossier: Path, lot: str, cible: Path) -> dict:
                             "message": "Le bordereau a changé depuis le relevé des postes : "
                                        f"relancez `remporte chiffrage preparer --lot {lot} "
                                        f"--bordereau \"{bordereau}\"`."})
+    forfaitaires = [poste["id"] for poste in postes["postes"] if poste.get("forfaitaire")]
+    if forfaitaires:
+        constats.append({"niveau": "alerte", "code": "lot_sans_quantites", "poste": None,
+                         "message": "Chiffrage sans quantités : "
+                                    f"{len(forfaitaires)} poste{'s' if len(forfaitaires) > 1 else ''}"
+                                    f" forfaitaire{'s' if len(forfaitaires) > 1 else ''} "
+                                    f"sur {len(lignes)}, compté{'s' if len(forfaitaires) > 1 else ''}"
+                                    " une fois chacun."})
     coefficient = parametres["coefficient"]
     if (coefficient is not None and _BORNES["coefficient"](coefficient) and coefficient < 1
             and any(c["nature"] in ("achat_fourniture", "achat_fourni_pose")
@@ -1841,6 +1873,9 @@ def _comparer(dossier: Path, lot: str, source: Path, nom: str, postes: dict, con
         pu = None if lu is None else _decimal(lu)
         if "quantite" in f.colonnes and not bpu:
             q = prix.lire_montant(_cellule(lignes, r, f.colonnes["quantite"]))
+            if q is None and p.get("forfaitaire") and not prix._texte(
+                    _cellule(lignes, r, f.colonnes["quantite"])):
+                q = 1        # un forfait sans quantité dans la pièce compte une fois
             if q is None or _decimal(q) != _decimal(ligne["quantite"]):
                 lue = (_nombre_fr(q) if q is not None
                        else prix._texte(_cellule(lignes, r, f.colonnes["quantite"])) or "vide")
@@ -1849,6 +1884,10 @@ def _comparer(dossier: Path, lot: str, source: Path, nom: str, postes: dict, con
                         f"{_nombre_fr(ligne['quantite'])} au chiffrage.")
             elif pu is not None:
                 somme_copie += _arrondi(pu * _decimal(q))
+            somme_chiffrage += _decimal(ligne["montant_ht"])
+        elif f.forfaitaire and not bpu:      # sans colonne des quantités : chaque poste une fois
+            if pu is not None:
+                somme_copie += _arrondi(pu)
             somme_chiffrage += _decimal(ligne["montant_ht"])
         formule(f, r, origine_par_onglet[p["onglet"]], p["ligne"] - 1, identifiant)
     for f, r, total in totaux_copie:
