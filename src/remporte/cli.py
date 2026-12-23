@@ -245,6 +245,20 @@ def _construire_parser(classe=None) -> argparse.ArgumentParser:
                              help="trouver ou créer le dossier de remise")
     pl.add_argument("--lot", metavar="ID", help="numéro du lot retenu")
     pl.set_defaults(func=_cmd_livraison_dossier)
+    pl = sous_liv.add_parser("controler", parents=[communes, avec_dossier],
+                             help="contrôler le dossier de remise avant le dépôt (noms, tailles, "
+                                  "formats, fichiers parasites), sans ouvrir aucune pièce")
+    pl.add_argument("--lot", metavar="ID", help="numéro du lot retenu")
+    pl.add_argument("--taille-max", metavar="MO",
+                    help="taille maximale d'un fichier, en Mo (1 Mo = 1 048 576 octets)")
+    pl.add_argument("--taille-totale-max", metavar="MO",
+                    help="taille maximale de l'ensemble du dossier, en Mo")
+    pl.add_argument("--formats", metavar="EXT,EXT",
+                    help="extensions admises, par exemple pdf,docx,xlsx")
+    pl.add_argument("--piece", action="append", metavar="NOM",
+                    help="pièce exigée, par le nom exact du fichier dans le dossier de remise "
+                         "(à répéter) ; un fichier non listé est signalé")
+    pl.set_defaults(func=_cmd_livraison_controler)
 
     p = sous.add_parser("convertir", parents=[communes],
                         help="créer une copie modifiable d'un fichier .doc ou .xls")
@@ -920,6 +934,32 @@ def _cmd_livraison_dossier(args) -> int:
     else:
         print(chemin)
     return 0
+
+
+def _cmd_livraison_controler(args) -> int:
+    dossier, code = _dossier_ou_code(args)
+    if dossier is None:
+        return code
+    resultat = livraison.controler(
+        dossier, args.lot, taille_max=args.taille_max,
+        taille_totale_max=args.taille_totale_max, formats=args.formats, pieces=args.piece)
+    if args.json:
+        _sortie_json(resultat)
+    else:
+        n = len(resultat["fichiers"])
+        print(f"Dossier de remise : {n} fichier{'s' if n > 1 else ''}, "
+              f"{livraison._mo(resultat['total_octets'])}.")
+        bloquants = [c["message"] for c in resultat["constats"] if c["niveau"] == "bloquant"]
+        alertes = [c["message"] for c in resultat["constats"] if c["niveau"] == "alerte"]
+        print("À lever avant le dépôt :" if bloquants else "Aucun point bloquant.")
+        for message in bloquants:
+            print(f"- {message}")
+        if alertes:
+            print("À vérifier :")
+            for message in alertes:
+                print(f"- {message}")
+        print(f"Dossier : {resultat['dossier']}")
+    return 0 if resultat["ok"] else 1
 
 
 def _cmd_convertir(args) -> int:

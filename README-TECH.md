@@ -71,7 +71,7 @@ CLAUDE.md              renvoi vers AGENTS.md pour Claude Code
 | `lots.py` | Tri des pièces par lot, choix des lots, rapport des lots |
 | `cadre.py` | Extraction du cadre de réponse imposé et contrôle de couverture |
 | `formats.py` | Contraintes de forme trouvées dans le DCE |
-| `livraison.py` | Dossier de remise du marché ou d'un lot |
+| `livraison.py` | Dossier de remise du marché ou d'un lot, contrôle des noms, tailles et extensions avant le dépôt |
 | `conversion.py` | Copie modifiable d'une pièce `.doc` ou `.xls` |
 | `transcription.py` | Pages des PDF scannés rendues en PNG, transcription enregistrée comme texte |
 | `candidature.py` | Préparation et remplissage des DC1, DC2, DC4 |
