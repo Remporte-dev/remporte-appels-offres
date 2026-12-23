@@ -131,6 +131,7 @@ la commande le trouve en remontant depuis le répertoire courant.
 | Commande | Rôle | Options |
 |---|---|---|
 | `remporte livraison dossier` | Trouver ou créer le dossier de remise du marché, ou d'un lot | `--lot ID`, `--dossier`, `--json` |
+| `remporte livraison controler` | Contrôler le dossier de remise avant le dépôt, sans ouvrir aucune pièce ni rien modifier : pièces exigées présentes (par leur nom exact), tailles, extensions admises, fichiers parasites et verrous d'Office signalés (jamais supprimés), liens symboliques non suivis | `--lot ID`, `--taille-max MO`, `--taille-totale-max MO`, `--formats EXT,EXT`, `--piece NOM` (à répéter), `--dossier`, `--json` |
 | `remporte convertir <FICHIER>` | Copie modifiable (`.xlsx`, `.docx`) d'une pièce `.xls` ou `.doc` à remplir, dans le dossier de remise | `--lot ID`, `--sortie CHEMIN`, `--json` |
 | `remporte candidature preparer` | Créer `candidature/valeurs.json`, une entrée par formulaire ; jamais remplacé s'il existe | `--dossier`, `--json` |
 | `remporte candidature remplir` | Écrire DC1, DC2 et, s'il y a sous-traitance, DC4 dans le dossier de remise | `--lot ID`, `--remplacer`, `--dossier`, `--json` |
