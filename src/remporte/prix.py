@@ -15,6 +15,7 @@ import sqlite3
 import tempfile
 import unicodedata
 import warnings
+import zipfile
 from collections import Counter
 from contextlib import closing, contextmanager, suppress
 from dataclasses import dataclass
@@ -421,6 +422,63 @@ def _lire_feuilles(chemin: Path, *, libelle: str = "Fichier de prix",
     except Exception as erreur:  # Un tableur endommagé peut échouer de plusieurs façons.
         message = diagnostic_chemin_trop_long(erreur) or f"{libelle} illisible : {chemin.name}."
         raise espace.Erreur(message) from None
+
+
+_BALISE_LIGNE = re.compile(rb"<(?:[A-Za-z0-9_]+:)?row\b[^>]*>")
+_RANG_LIGNE = re.compile(rb"\br=[\"'](\d+)[\"']")
+_LIGNE_MASQUEE = re.compile(rb"\bhidden=[\"'](?:1|true)[\"']")
+_BLOC_LIGNES = 1 << 20
+
+
+def _lignes_masquees(chemin: Path, jusqua: dict[str, int]) -> dict[str, set[int]]:
+    """Numéros (base 1) des lignes masquées de chaque onglet de `jusqua`, jusqu'à la
+    ligne donnée. Un classeur `.xlsx` ou `.xlsm` seulement ; une ligne filtrée ou
+    repliée dans un plan est masquée au même titre. Les autres formats rendent un
+    dictionnaire vide.
+
+    La lecture rapide de `_lire_feuilles` ne donne pas l'état d'une ligne : celui-ci se
+    lit dans les balises `<row>` de l'onglet, parcourues par blocs sans rien construire,
+    et seulement jusqu'à la dernière ligne demandée."""
+    if chemin.suffix.lower() not in {".xlsx", ".xlsm"}:
+        return {}
+    from openpyxl.xml.functions import fromstring
+
+    principal = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
+    relation = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}id"
+    resultat: dict[str, set[int]] = {}
+    try:
+        with zipfile.ZipFile(chemin) as archive:
+            relations = {r.get("Id"): r.get("Target")
+                         for r in fromstring(archive.read("xl/_rels/workbook.xml.rels"))}
+            for feuille in fromstring(archive.read("xl/workbook.xml")).iter(principal + "sheet"):
+                onglet, cible = feuille.get("name"), relations.get(feuille.get(relation))
+                if onglet not in jusqua or not cible:
+                    continue
+                partie = cible.lstrip("/") if cible.startswith("/") else f"xl/{cible}"
+                resultat[onglet] = _masquees_de(archive, partie, jusqua[onglet])
+    except (OSError, KeyError, ValueError, zipfile.BadZipFile):
+        return {}
+    return resultat
+
+
+def _masquees_de(archive: zipfile.ZipFile, partie: str, derniere: int) -> set[int]:
+    masquees: set[int] = set()
+    rang, reste = 0, b""
+    with archive.open(partie) as flux:
+        while bloc := flux.read(_BLOC_LIGNES):
+            donnees = reste + bloc
+            fin = 0
+            for balise in _BALISE_LIGNE.finditer(donnees):
+                fin = balise.end()
+                numero = _RANG_LIGNE.search(balise.group(0))
+                rang = int(numero.group(1)) if numero else rang + 1
+                if rang > derniere:
+                    return masquees
+                if _LIGNE_MASQUEE.search(balise.group(0)):
+                    masquees.add(rang)
+            debut_balise = donnees.rfind(b"<", fin)    # une balise coupée en fin de bloc
+            reste = donnees[debut_balise:] if debut_balise != -1 else b""
+    return masquees
 
 
 def _mots_entete(texte: str) -> str:

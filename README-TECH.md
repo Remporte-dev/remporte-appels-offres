@@ -144,6 +144,11 @@ remplace jamais `valeurs.json`, `candidature remplir` exige `--remplacer`.
 | OpenDocument `.odt`, `.ods` | `odfpy` |
 | PowerPoint `.pptx`, CSV, texte, markdown | bibliothèque standard |
 
+- **Lignes masquées d'un bordereau.** Au relevé des postes (`chiffrage preparer`), une ligne
+  masquée, filtrée ou repliée dans un plan est lue dans les balises `<row>` de l'onglet, par
+  blocs et seulement jusqu'à la dernière ligne du relevé, sans ralentir la lecture des
+  valeurs. Seuls `.xlsx` et `.xlsm` sont couverts : `.xls`, `.ods` et `.csv` ne signalent
+  aucune ligne masquée.
 - **Archives.** Un zip est décompressé, y compris les zips imbriqués, jusqu'à cinq niveaux.
 - **Pièces scannées.** Un PDF qui rend moins de 50 caractères par page est signalé « à
   transcrire ». L'outil ne fait pas de reconnaissance de caractères : `remporte transcription

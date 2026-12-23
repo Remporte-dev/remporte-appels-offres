@@ -278,9 +278,12 @@ def _identifier(postes: list[dict], alertes: list[str], plusieurs: bool) -> None
                            f"(lignes {', '.join(map(str, lignes))}).")
 
 
-def _classer(feuillets: list[_Feuillet], type_: str) -> dict:
+def _classer(feuillets: list[_Feuillet], type_: str,
+             masquees: dict[str, set[int]] | None = None) -> dict:
     """Classe chaque ligne des feuillets : la première règle qui s'applique
-    l'emporte (vide, total, sans désignation, pour mémoire, chapitre, poste)."""
+    l'emporte (vide, total, sans désignation, pour mémoire, chapitre, poste).
+    Un poste sur une ligne masquée ou filtrée de la pièce de l'acheteur est relevé
+    comme les autres et signalé par une alerte, sans recopier la ligne."""
     postes, chapitres, totaux, ignorees, alertes = [], [], [], [], []
     for f in feuillets:
         chapitre = None
@@ -322,6 +325,8 @@ def _classer(feuillets: list[_Feuillet], type_: str) -> dict:
                     cellules["prix_unitaire"]) != 0:
                 alertes.append(f"Ligne {numero} : la cellule du prix unitaire est déjà remplie "
                                f"dans la pièce de l'acheteur (« {textes['prix_unitaire']} »).")
+            if numero in (masquees or {}).get(f.onglet, ()):
+                alertes.append(f"Ligne {numero} : ligne masquée dans la pièce de l'acheteur.")
             unite = textes.get("unite") or None
             normalisee = prix.normaliser_unite(unite) if unite else None
             postes.append({
@@ -363,7 +368,8 @@ def preparer(dossier: Path, lot: str | None, bordereau: str | None,
     donnees = (prix._lire_correspondance(Path(correspondance)) if correspondance is not None
                else enregistree)
     type_, feuillets = _valider(donnees, feuilles)
-    releve = _classer(feuillets, type_)
+    releve = _classer(feuillets, type_, prix._lignes_masquees(
+        source, {f.onglet: f.derniere_ligne for f in feuillets}))
     if not releve["postes"]:
         raise espace.Erreur(_SANS_POSTE)
     postes = {

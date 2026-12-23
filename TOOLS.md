@@ -139,7 +139,7 @@ la commande le trouve en remontant depuis le répertoire courant.
 
 | Commande | Rôle | Options |
 |---|---|---|
-| `remporte chiffrage preparer` | Relever les postes du bordereau de l'acheteur (BPU, DPGF, DQE) | `--lot ID`, `--bordereau FICHIER`, `--correspondance FICHIER`, `--dossier`, `--json` |
+| `remporte chiffrage preparer` | Relever les postes du bordereau de l'acheteur (BPU, DPGF, DQE) ; signale par une alerte un poste placé sur une ligne masquée ou filtrée (`.xlsx` et `.xlsm` seulement : `.xls`, `.ods` et `.csv` ne sont pas détectés) | `--lot ID`, `--bordereau FICHIER`, `--correspondance FICHIER`, `--dossier`, `--json` |
 | `remporte chiffrage controler` | Contrôler les prix retenus, calculer chaque ligne et le total ; bloque sur un poste sans prix, un prix à 0 €, une provision ou un prix imposé non acceptés par l'utilisateur | `--lot ID`, `--dossier`, `--json` |
 | `remporte chiffrage classeur` | Écrire le classeur de chiffrage (paramètres, détail des prix avec leur source, bordereau, hypothèses, journal) et les questions à l'acheteur | `--lot ID`, `--dossier`, `--json` |
 | `remporte chiffrage verifier <FICHIER>` | Comparer la copie remplie de la pièce de l'acheteur au classeur, sans rien modifier | `--lot ID`, `--correspondance FICHIER`, `--dossier`, `--json` |
