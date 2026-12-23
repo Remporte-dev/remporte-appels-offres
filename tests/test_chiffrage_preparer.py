@@ -135,13 +135,14 @@ def lire_postes(dossier: Path) -> dict:
 def poste(id_: str, ligne: int, designation: str, *, numero: str | None = "__id__",
           chapitre: str | None = None, unite: str | None = None,
           unite_normalisee: str | None = None, quantite=None, pour_memoire: bool = False,
-          prix_impose=None) -> dict:
+          prix_impose=None, forfaitaire: bool = False) -> dict:
     """Poste tel que `postes.json` doit le rendre (onglet DPGF) ; le numéro vaut
     l'identifiant par défaut."""
     return {"id": id_, "numero": id_ if numero == "__id__" else numero, "onglet": ONGLET,
             "ligne": ligne, "chapitre": chapitre, "designation": designation, "unite": unite,
             "unite_normalisee": unite_normalisee, "quantite": quantite,
-            "pour_memoire": pour_memoire, "prix_impose": prix_impose}
+            "pour_memoire": pour_memoire, "prix_impose": prix_impose,
+            "forfaitaire": forfaitaire}
 
 
 def preparer(capsys, dossier: Path, *options: str, bordereau: Path | None = None,
