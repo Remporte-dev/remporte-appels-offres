@@ -128,6 +128,7 @@ aussi pour les contributeurs humains.
 | Romain Fumeron ([@romain-flw](https://github.com/romain-flw)), Remporte | Mainteneur : conception, méthode, code |
 | Équipe Remporte ([@Remporte-dev](https://github.com/Remporte-dev)) | Publication des versions |
 | Freeztoz ([@Freeztoz](https://github.com/Freeztoz)) | Aide et messages d'erreur du CLI en français |
+| [@victor-solowai](https://github.com/victor-solowai) | Test de garde de la règle « aucun appel réseau » |
 
 Chaque contributeur dont une pull request est fusionnée ajoute son nom à ce tableau, dans
 cette même pull request, avec son compte GitHub et ce qu'il a apporté.
